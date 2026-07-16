@@ -26,17 +26,17 @@ Spring Boot backend skeleton cho Korean Adaptive Learning Platform.
 
 | Biến | Giá trị mặc định | Ý nghĩa |
 |---|---|---|
-| `DB_URL` | `jdbc:postgresql://localhost:5432/korean_learning` | JDBC URL |
-| `DB_USERNAME` | `postgres` | Tài khoản PostgreSQL |
-| `DB_PASSWORD` | `postgres` | Mật khẩu PostgreSQL |
+| `KAL_DB_URL` | `jdbc:postgresql://localhost:15432/korean_learning` | JDBC URL |
+| `KAL_DB_USERNAME` | `postgres` | Tài khoản PostgreSQL |
+| `KAL_DB_PASSWORD` | `postgres` | Mật khẩu PostgreSQL |
 | `SERVER_PORT` | `8080` | Cổng backend |
 
 PowerShell:
 
 ```powershell
-$env:DB_URL="jdbc:postgresql://localhost:5432/korean_learning"
-$env:DB_USERNAME="postgres"
-$env:DB_PASSWORD="postgres"
+$env:KAL_DB_URL="jdbc:postgresql://localhost:15432/korean_learning"
+$env:KAL_DB_USERNAME="postgres"
+$env:KAL_DB_PASSWORD="postgres"
 ```
 
 ## Chạy backend

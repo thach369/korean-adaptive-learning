@@ -3,9 +3,9 @@ spring:
     name: korean-adaptive-learning-backend
 
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/korean_learning}
-    username: ${DB_USERNAME:postgres}
-    password: ${DB_PASSWORD:postgres}
+    url: ${KAL_DB_URL:jdbc:postgresql://localhost:15432/korean_learning}
+    username: ${KAL_DB_USERNAME:postgres}
+    password: ${KAL_DB_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
 
   jpa:
