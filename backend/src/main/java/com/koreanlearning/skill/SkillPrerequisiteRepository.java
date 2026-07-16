@@ -13,4 +13,6 @@ public interface SkillPrerequisiteRepository extends JpaRepository<SkillPrerequi
     Optional<SkillPrerequisite> findByIdAndSkillId(Long id, Long skillId);
 
     List<SkillPrerequisite> findAllBySkillId(Long skillId);
+
+    boolean existsByPrerequisiteSkillId(Long prerequisiteSkillId);
 }

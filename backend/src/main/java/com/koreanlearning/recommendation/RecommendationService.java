@@ -1,0 +1,297 @@
+package com.koreanlearning.recommendation;
+
+import com.koreanlearning.common.exception.ResourceNotFoundException;
+import com.koreanlearning.errornotebook.ErrorEntry;
+import com.koreanlearning.errornotebook.ErrorEntryRepository;
+import com.koreanlearning.errornotebook.ErrorStatus;
+import com.koreanlearning.learnerprofile.LearnerSkillProfile;
+import com.koreanlearning.learnerprofile.LearnerSkillProfileRepository;
+import com.koreanlearning.recommendation.dto.DailyPlanResponse;
+import com.koreanlearning.recommendation.dto.GenerateRecommendationRequest;
+import com.koreanlearning.recommendation.dto.RecommendationResponse;
+import com.koreanlearning.recommendation.dto.UpdateRecommendationStatusRequest;
+import com.koreanlearning.skill.Skill;
+import com.koreanlearning.skill.SkillPrerequisiteRepository;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+public class RecommendationService {
+
+    private static final int DEFAULT_AVAILABLE_MINUTES = 30;
+    private static final int DEFAULT_LIMIT = 5;
+    private static final double DEFAULT_GOAL_RELEVANCE = 70.0;
+
+    private final RecommendationRepository recommendationRepository;
+    private final LearnerSkillProfileRepository learnerSkillProfileRepository;
+    private final ErrorEntryRepository errorEntryRepository;
+    private final SkillPrerequisiteRepository skillPrerequisiteRepository;
+
+    public RecommendationService(
+            RecommendationRepository recommendationRepository,
+            LearnerSkillProfileRepository learnerSkillProfileRepository,
+            ErrorEntryRepository errorEntryRepository,
+            SkillPrerequisiteRepository skillPrerequisiteRepository
+    ) {
+        this.recommendationRepository = recommendationRepository;
+        this.learnerSkillProfileRepository = learnerSkillProfileRepository;
+        this.errorEntryRepository = errorEntryRepository;
+        this.skillPrerequisiteRepository = skillPrerequisiteRepository;
+    }
+
+    @Transactional
+    public DailyPlanResponse generateDailyPlan(GenerateRecommendationRequest request) {
+        int availableMinutes = request.availableMinutes() == null ? DEFAULT_AVAILABLE_MINUTES : request.availableMinutes();
+        int limit = request.limit() == null ? DEFAULT_LIMIT : request.limit();
+
+        List<Recommendation> candidates = new ArrayList<>();
+        List<LearnerSkillProfile> profiles = learnerSkillProfileRepository.findByUserId(request.userId());
+        profiles.forEach(profile -> candidates.add(buildSkillRecommendation(request.userId(), profile, availableMinutes)));
+
+        List<ErrorEntry> errors = errorEntryRepository.findByUserIdAndStatusOrderByLastOccurredAtDesc(
+                request.userId(),
+                ErrorStatus.NEED_REVIEW
+        );
+        errors.forEach(error -> candidates.add(buildErrorRecommendation(request.userId(), error, availableMinutes)));
+
+        List<Recommendation> selectedRecommendations = candidates.stream()
+                .sorted(Comparator.comparing(Recommendation::getPriorityScore).reversed())
+                .limit(limit)
+                .toList();
+
+        recommendationRepository.deleteByUserIdAndStatus(request.userId(), RecommendationStatus.PENDING);
+        List<RecommendationResponse> savedResponses = selectedRecommendations.stream()
+                .map(recommendationRepository::save)
+                .map(this::toResponse)
+                .toList();
+
+        return new DailyPlanResponse(request.userId(), availableMinutes, savedResponses);
+    }
+
+    public List<RecommendationResponse> getRecommendationsByUser(Long userId) {
+        return recommendationRepository.findByUserIdOrderByPriorityScoreDesc(userId).stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    public List<RecommendationResponse> getPendingRecommendationsByUser(Long userId) {
+        return recommendationRepository.findByUserIdAndStatusOrderByPriorityScoreDesc(userId, RecommendationStatus.PENDING).stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Transactional
+    public RecommendationResponse updateStatus(Long recommendationId, UpdateRecommendationStatusRequest request) {
+        Recommendation recommendation = findRecommendation(recommendationId);
+        recommendation.setStatus(request.status());
+        return toResponse(recommendationRepository.save(recommendation));
+    }
+
+    @Transactional
+    public RecommendationResponse completeRecommendation(Long recommendationId) {
+        Recommendation recommendation = findRecommendation(recommendationId);
+        recommendation.setStatus(RecommendationStatus.COMPLETED);
+        return toResponse(recommendationRepository.save(recommendation));
+    }
+
+    private Recommendation buildSkillRecommendation(Long userId, LearnerSkillProfile profile, int availableMinutes) {
+        Skill skill = profile.getSkill();
+        double masteryScore = valueOrDefault(profile.getMasteryScore(), 50.0);
+        double weaknessScore = clamp(100.0 - masteryScore);
+        double forgettingRisk = calculateForgettingRisk(profile.getLastPracticedAt());
+        double goalRelevance = DEFAULT_GOAL_RELEVANCE;
+        double prerequisiteImportance = calculatePrerequisiteImportance(skill);
+        double timeFit = calculateTimeFit(availableMinutes);
+        double recentPracticePenalty = calculateRecentPracticePenalty(profile.getLastPracticedAt());
+        double priorityScore = calculatePriorityScore(
+                weaknessScore,
+                forgettingRisk,
+                goalRelevance,
+                prerequisiteImportance,
+                timeFit,
+                recentPracticePenalty
+        );
+        RecommendationType type = masteryScore < 50.0 ? RecommendationType.LEARN_SKILL : RecommendationType.REVIEW_SKILL;
+        String reasonText = buildSkillReason(skill, masteryScore, forgettingRisk, recentPracticePenalty);
+
+        return new Recommendation(
+                userId,
+                type,
+                RecommendationTargetType.SKILL,
+                skill.getId(),
+                skill,
+                priorityScore,
+                weaknessScore,
+                forgettingRisk,
+                goalRelevance,
+                prerequisiteImportance,
+                timeFit,
+                recentPracticePenalty,
+                reasonText
+        );
+    }
+
+    private Recommendation buildErrorRecommendation(Long userId, ErrorEntry errorEntry, int availableMinutes) {
+        Skill skill = errorEntry.getSkill();
+        int repeatedCount = errorEntry.getRepeatedCount() == null ? 1 : errorEntry.getRepeatedCount();
+        double weaknessScore = clamp(70.0 + repeatedCount * 10.0);
+        double forgettingRisk = calculateForgettingRisk(errorEntry.getLastOccurredAt());
+        double goalRelevance = DEFAULT_GOAL_RELEVANCE;
+        double prerequisiteImportance = skill == null ? 50.0 : calculatePrerequisiteImportance(skill);
+        double timeFit = calculateTimeFit(availableMinutes);
+        double recentPracticePenalty = 0.0;
+        double priorityScore = calculatePriorityScore(
+                weaknessScore,
+                forgettingRisk,
+                goalRelevance,
+                prerequisiteImportance,
+                timeFit,
+                recentPracticePenalty
+        );
+        if (repeatedCount >= 3) {
+            priorityScore = clamp(priorityScore + 20.0);
+        }
+
+        return new Recommendation(
+                userId,
+                RecommendationType.PRACTICE_ERROR,
+                RecommendationTargetType.ERROR_ENTRY,
+                errorEntry.getId(),
+                skill,
+                priorityScore,
+                weaknessScore,
+                forgettingRisk,
+                goalRelevance,
+                prerequisiteImportance,
+                timeFit,
+                recentPracticePenalty,
+                buildErrorReason(skill, repeatedCount)
+        );
+    }
+
+    private double calculatePriorityScore(
+            double weaknessScore,
+            double forgettingRisk,
+            double goalRelevance,
+            double prerequisiteImportance,
+            double timeFit,
+            double recentPracticePenalty
+    ) {
+        return clamp(
+                0.30 * weaknessScore
+                        + 0.25 * forgettingRisk
+                        + 0.20 * goalRelevance
+                        + 0.15 * prerequisiteImportance
+                        + 0.10 * timeFit
+                        - recentPracticePenalty
+        );
+    }
+
+    private double calculateForgettingRisk(LocalDateTime lastPracticedAt) {
+        if (lastPracticedAt == null) {
+            return 80.0;
+        }
+        long days = ChronoUnit.DAYS.between(lastPracticedAt.toLocalDate(), LocalDate.now());
+        if (days >= 7) {
+            return 90.0;
+        }
+        if (days >= 3) {
+            return 60.0;
+        }
+        if (days >= 1) {
+            return 30.0;
+        }
+        return 10.0;
+    }
+
+    private double calculatePrerequisiteImportance(Skill skill) {
+        if (skill == null || skill.getId() == null) {
+            return 50.0;
+        }
+        return skillPrerequisiteRepository.existsByPrerequisiteSkillId(skill.getId()) ? 80.0 : 50.0;
+    }
+
+    private double calculateTimeFit(int availableMinutes) {
+        if (availableMinutes <= 15) {
+            return 60.0;
+        }
+        if (availableMinutes <= 30) {
+            return 80.0;
+        }
+        return 70.0;
+    }
+
+    private double calculateRecentPracticePenalty(LocalDateTime lastPracticedAt) {
+        if (lastPracticedAt == null) {
+            return 0.0;
+        }
+        return lastPracticedAt.toLocalDate().isEqual(LocalDate.now()) ? 20.0 : 0.0;
+    }
+
+    private Recommendation findRecommendation(Long recommendationId) {
+        return recommendationRepository.findById(recommendationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay recommendation voi id: " + recommendationId));
+    }
+
+    private String buildSkillReason(Skill skill, double masteryScore, double forgettingRisk, double recentPracticePenalty) {
+        String skillName = skill == null ? "ky nang nay" : skill.getNameVi();
+        if (recentPracticePenalty > 0) {
+            return "De xuat on nhe " + skillName + " vi ban vua luyen hom nay, uu tien thap hon de tranh lap lai qua nhieu.";
+        }
+        if (masteryScore < 50.0) {
+            return "De xuat hoc lai " + skillName + " vi mastery hien tai thap va can cung co nen tang.";
+        }
+        if (forgettingRisk >= 60.0) {
+            return "De xuat on lai " + skillName + " vi lan luyen gan nhat da cach vai ngay, nguy co quen tang.";
+        }
+        return "De xuat on tap " + skillName + " de duy tri tien do hoc tieng Han.";
+    }
+
+    private String buildErrorReason(Skill skill, int repeatedCount) {
+        String skillName = skill == null ? "loi sai nay" : skill.getNameVi();
+        if (repeatedCount >= 3) {
+            return "De xuat luyen loi " + skillName + " vi loi lien quan da xuat hien nhieu lan.";
+        }
+        return "De xuat luyen lai " + skillName + " vi Error Notebook dang co loi can review.";
+    }
+
+    private RecommendationResponse toResponse(Recommendation recommendation) {
+        Skill skill = recommendation.getSkill();
+        return new RecommendationResponse(
+                recommendation.getId(),
+                recommendation.getUserId(),
+                recommendation.getType(),
+                recommendation.getTargetType(),
+                recommendation.getTargetId(),
+                skill == null ? null : skill.getId(),
+                skill == null ? null : skill.getCode(),
+                skill == null ? null : skill.getNameVi(),
+                recommendation.getPriorityScore(),
+                recommendation.getWeaknessScore(),
+                recommendation.getForgettingRisk(),
+                recommendation.getGoalRelevance(),
+                recommendation.getPrerequisiteImportance(),
+                recommendation.getTimeFit(),
+                recommendation.getRecentPracticePenalty(),
+                recommendation.getReasonText(),
+                recommendation.getStatus(),
+                recommendation.getCreatedAt(),
+                recommendation.getUpdatedAt()
+        );
+    }
+
+    private double valueOrDefault(Double value, double defaultValue) {
+        return value == null ? defaultValue : value;
+    }
+
+    private double clamp(double value) {
+        return Math.max(0.0, Math.min(100.0, value));
+    }
+}
