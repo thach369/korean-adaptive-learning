@@ -2,6 +2,11 @@ package com.koreanlearning.quiz;
 
 import com.koreanlearning.common.exception.BadRequestException;
 import com.koreanlearning.common.exception.ResourceNotFoundException;
+import com.koreanlearning.errornotebook.ErrorNotebookService;
+import com.koreanlearning.errornotebook.ErrorSeverity;
+import com.koreanlearning.errornotebook.ErrorSourceType;
+import com.koreanlearning.errornotebook.ErrorType;
+import com.koreanlearning.errornotebook.dto.CreateErrorEntryRequest;
 import com.koreanlearning.learnerprofile.EvidenceSourceType;
 import com.koreanlearning.learnerprofile.LearnerProfileService;
 import com.koreanlearning.learnerprofile.LearnerSkillProfile;
@@ -40,6 +45,7 @@ public class QuizService {
     private final QuestionSkillRepository questionSkillRepository;
     private final LearnerSkillProfileRepository profileRepository;
     private final LearnerProfileService learnerProfileService;
+    private final ErrorNotebookService errorNotebookService;
 
     public QuizService(
             QuizSessionRepository sessionRepository,
@@ -47,7 +53,8 @@ public class QuizService {
             QuestionRepository questionRepository,
             QuestionSkillRepository questionSkillRepository,
             LearnerSkillProfileRepository profileRepository,
-            LearnerProfileService learnerProfileService
+            LearnerProfileService learnerProfileService,
+            ErrorNotebookService errorNotebookService
     ) {
         this.sessionRepository = sessionRepository;
         this.itemRepository = itemRepository;
@@ -55,6 +62,7 @@ public class QuizService {
         this.questionSkillRepository = questionSkillRepository;
         this.profileRepository = profileRepository;
         this.learnerProfileService = learnerProfileService;
+        this.errorNotebookService = errorNotebookService;
     }
 
     @Transactional
@@ -116,8 +124,8 @@ public class QuizService {
         item.setAnsweredAt(LocalDateTime.now());
         QuizSessionItem savedItem = itemRepository.save(item);
 
-        List<LearnerSkillProfileResponse> updatedProfiles = questionSkillRepository
-                .findAllByQuestionIdOrderByIdAsc(question.getId()).stream()
+        List<QuestionSkill> questionSkills = questionSkillRepository.findAllByQuestionIdOrderByIdAsc(question.getId());
+        List<LearnerSkillProfileResponse> updatedProfiles = questionSkills.stream()
                 .map(questionSkill -> learnerProfileService.updateMastery(new MasteryUpdateRequest(
                         session.getUserId(),
                         questionSkill.getSkill().getId(),
@@ -130,6 +138,20 @@ public class QuizService {
                         false
                 )))
                 .toList();
+
+        if (!correct) {
+            questionSkills.forEach(questionSkill -> errorNotebookService.recordError(new CreateErrorEntryRequest(
+                    session.getUserId(),
+                    questionSkill.getSkill().getId(),
+                    ErrorSourceType.QUIZ,
+                    savedItem.getId(),
+                    question.getContent(),
+                    question.getCorrectAnswer(),
+                    ErrorType.UNKNOWN,
+                    question.getExplanation(),
+                    ErrorSeverity.MEDIUM
+            )));
+        }
 
         return new QuizAnswerResultResponse(
                 session.getId(),

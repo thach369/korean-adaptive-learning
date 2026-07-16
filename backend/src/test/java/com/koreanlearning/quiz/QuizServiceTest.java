@@ -3,10 +3,13 @@ package com.koreanlearning.quiz;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.koreanlearning.common.exception.BadRequestException;
+import com.koreanlearning.errornotebook.ErrorNotebookService;
+import com.koreanlearning.errornotebook.dto.CreateErrorEntryRequest;
 import com.koreanlearning.learnerprofile.LearnerProfileService;
 import com.koreanlearning.learnerprofile.LearnerSkillProfile;
 import com.koreanlearning.learnerprofile.LearnerSkillProfileRepository;
@@ -57,6 +60,9 @@ class QuizServiceTest {
     @Mock
     private LearnerProfileService learnerProfileService;
 
+    @Mock
+    private ErrorNotebookService errorNotebookService;
+
     private QuizService quizService;
 
     @BeforeEach
@@ -67,7 +73,8 @@ class QuizServiceTest {
                 questionRepository,
                 questionSkillRepository,
                 profileRepository,
-                learnerProfileService
+                learnerProfileService,
+                errorNotebookService
         );
     }
 
@@ -168,6 +175,42 @@ class QuizServiceTest {
         quizService.submitAnswer(100L, new SubmitQuizAnswerRequest(1L, "B", 12, true));
 
         verify(learnerProfileService).updateMastery(any(MasteryUpdateRequest.class));
+    }
+
+    @Test
+    void shouldRecordErrorNotebookWhenAnswerIsWrong() {
+        QuizSession session = session(100L, QuizSessionStatus.IN_PROGRESS);
+        Question question = question(1L, "q1", 2, "B");
+        QuizSessionItem item = item(501L, session, question, null);
+        Skill skill = skill(4L, "particle_e_eseo");
+        when(sessionRepository.findById(100L)).thenReturn(Optional.of(session));
+        when(questionRepository.findById(1L)).thenReturn(Optional.of(question));
+        when(itemRepository.findBySessionIdAndQuestionId(100L, 1L)).thenReturn(Optional.of(item));
+        when(itemRepository.save(any(QuizSessionItem.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(questionSkillRepository.findAllByQuestionIdOrderByIdAsc(1L)).thenReturn(List.of(questionSkill(question, skill)));
+        when(learnerProfileService.updateMastery(any(MasteryUpdateRequest.class))).thenReturn(profileResponse(skill));
+
+        quizService.submitAnswer(100L, new SubmitQuizAnswerRequest(1L, "A", 12, false));
+
+        verify(errorNotebookService).recordError(any(CreateErrorEntryRequest.class));
+    }
+
+    @Test
+    void shouldNotRecordErrorNotebookWhenAnswerIsCorrect() {
+        QuizSession session = session(100L, QuizSessionStatus.IN_PROGRESS);
+        Question question = question(1L, "q1", 2, "B");
+        QuizSessionItem item = item(501L, session, question, null);
+        Skill skill = skill(4L, "particle_e_eseo");
+        when(sessionRepository.findById(100L)).thenReturn(Optional.of(session));
+        when(questionRepository.findById(1L)).thenReturn(Optional.of(question));
+        when(itemRepository.findBySessionIdAndQuestionId(100L, 1L)).thenReturn(Optional.of(item));
+        when(itemRepository.save(any(QuizSessionItem.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(questionSkillRepository.findAllByQuestionIdOrderByIdAsc(1L)).thenReturn(List.of(questionSkill(question, skill)));
+        when(learnerProfileService.updateMastery(any(MasteryUpdateRequest.class))).thenReturn(profileResponse(skill));
+
+        quizService.submitAnswer(100L, new SubmitQuizAnswerRequest(1L, "B", 12, false));
+
+        verify(errorNotebookService, never()).recordError(any(CreateErrorEntryRequest.class));
     }
 
     @Test
