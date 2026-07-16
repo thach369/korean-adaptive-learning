@@ -1,0 +1,86 @@
+# Korean Adaptive Learning Backend
+
+Spring Boot backend skeleton cho Korean Adaptive Learning Platform.
+
+## Công nghệ
+
+- Java 21
+- Spring Boot 3
+- Spring Web
+- Spring Data JPA
+- PostgreSQL
+- Flyway
+- Spring Security, hiện tại chưa triển khai JWT
+- Validation
+- Lombok
+- springdoc-openapi / Swagger UI
+- JUnit 5, Mockito, Spring Boot Test
+
+## Yêu cầu môi trường
+
+- JDK 21 trở lên
+- Maven 3.9 trở lên
+- PostgreSQL
+
+## Biến môi trường
+
+| Biến | Giá trị mặc định | Ý nghĩa |
+|---|---|---|
+| `DB_URL` | `jdbc:postgresql://localhost:5432/korean_learning` | JDBC URL |
+| `DB_USERNAME` | `postgres` | Tài khoản PostgreSQL |
+| `DB_PASSWORD` | `postgres` | Mật khẩu PostgreSQL |
+| `SERVER_PORT` | `8080` | Cổng backend |
+
+PowerShell:
+
+```powershell
+$env:DB_URL="jdbc:postgresql://localhost:5432/korean_learning"
+$env:DB_USERNAME="postgres"
+$env:DB_PASSWORD="postgres"
+```
+
+## Chạy backend
+
+Từ thư mục `backend`:
+
+```powershell
+mvn spring-boot:run
+```
+
+Backend cần kết nối được PostgreSQL khi khởi động vì JPA và Flyway đang được bật.
+
+## Chạy test
+
+```powershell
+mvn test
+```
+
+Health controller test là web-slice test và không yêu cầu PostgreSQL.
+
+## Endpoint hiện có
+
+- Health check: `GET http://localhost:8080/api/health`
+- Swagger UI: `http://localhost:8080/swagger-ui.html`
+- OpenAPI JSON: `http://localhost:8080/v3/api-docs`
+
+## Cấu trúc package
+
+Base package: `com.koreanlearning`
+
+- `common`
+- `config`
+- `user`
+- `goal`
+- `skill`
+- `lesson`
+- `question`
+- `quiz`
+- `learnerprofile`
+- `errornotebook`
+- `recommendation`
+- `review`
+- `writing`
+- `dashboard`
+- `ai`
+
+Các module hiện mới là skeleton. Entity, repository, API nghiệp vụ, thuật toán thích nghi, JWT và AI thật chưa được triển khai.
