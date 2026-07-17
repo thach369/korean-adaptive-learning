@@ -61,6 +61,7 @@ public class SecurityConfig {
                                 "/api/v1/quiz-sessions/**",
                                 "/api/v1/errors/**",
                                 "/api/v1/recommendations/**",
+                                "/api/v1/goals/**",
                                 "/api/v1/writing/**",
                                 "/api/v1/dashboard/**",
                                 "/api/v1/learner-profiles/**"

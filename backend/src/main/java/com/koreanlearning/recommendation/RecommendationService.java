@@ -4,6 +4,10 @@ import com.koreanlearning.common.exception.ResourceNotFoundException;
 import com.koreanlearning.errornotebook.ErrorEntry;
 import com.koreanlearning.errornotebook.ErrorEntryRepository;
 import com.koreanlearning.errornotebook.ErrorStatus;
+import com.koreanlearning.goal.FocusSkill;
+import com.koreanlearning.goal.GoalType;
+import com.koreanlearning.goal.LearningGoal;
+import com.koreanlearning.goal.LearningGoalRepository;
 import com.koreanlearning.learnerprofile.LearnerSkillProfile;
 import com.koreanlearning.learnerprofile.LearnerSkillProfileRepository;
 import com.koreanlearning.recommendation.dto.DailyPlanResponse;
@@ -12,12 +16,15 @@ import com.koreanlearning.recommendation.dto.RecommendationResponse;
 import com.koreanlearning.recommendation.dto.UpdateRecommendationStatusRequest;
 import com.koreanlearning.skill.Skill;
 import com.koreanlearning.skill.SkillPrerequisiteRepository;
+import com.koreanlearning.skill.SkillType;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,33 +40,47 @@ public class RecommendationService {
     private final LearnerSkillProfileRepository learnerSkillProfileRepository;
     private final ErrorEntryRepository errorEntryRepository;
     private final SkillPrerequisiteRepository skillPrerequisiteRepository;
+    private final LearningGoalRepository learningGoalRepository;
 
     public RecommendationService(
             RecommendationRepository recommendationRepository,
             LearnerSkillProfileRepository learnerSkillProfileRepository,
             ErrorEntryRepository errorEntryRepository,
-            SkillPrerequisiteRepository skillPrerequisiteRepository
+            SkillPrerequisiteRepository skillPrerequisiteRepository,
+            LearningGoalRepository learningGoalRepository
     ) {
         this.recommendationRepository = recommendationRepository;
         this.learnerSkillProfileRepository = learnerSkillProfileRepository;
         this.errorEntryRepository = errorEntryRepository;
         this.skillPrerequisiteRepository = skillPrerequisiteRepository;
+        this.learningGoalRepository = learningGoalRepository;
     }
 
     @Transactional
     public DailyPlanResponse generateDailyPlan(GenerateRecommendationRequest request) {
         int availableMinutes = request.availableMinutes() == null ? DEFAULT_AVAILABLE_MINUTES : request.availableMinutes();
         int limit = request.limit() == null ? DEFAULT_LIMIT : request.limit();
+        Optional<LearningGoal> activeGoal = learningGoalRepository.findByUserIdAndActiveTrue(request.userId());
 
         List<Recommendation> candidates = new ArrayList<>();
         List<LearnerSkillProfile> profiles = learnerSkillProfileRepository.findByUserId(request.userId());
-        profiles.forEach(profile -> candidates.add(buildSkillRecommendation(request.userId(), profile, availableMinutes)));
+        profiles.forEach(profile -> candidates.add(buildSkillRecommendation(
+                request.userId(),
+                profile,
+                availableMinutes,
+                activeGoal
+        )));
 
         List<ErrorEntry> errors = errorEntryRepository.findByUserIdAndStatusOrderByLastOccurredAtDesc(
                 request.userId(),
                 ErrorStatus.NEED_REVIEW
         );
-        errors.forEach(error -> candidates.add(buildErrorRecommendation(request.userId(), error, availableMinutes)));
+        errors.forEach(error -> candidates.add(buildErrorRecommendation(
+                request.userId(),
+                error,
+                availableMinutes,
+                activeGoal
+        )));
 
         List<Recommendation> selectedRecommendations = candidates.stream()
                 .sorted(Comparator.comparing(Recommendation::getPriorityScore).reversed())
@@ -101,12 +122,17 @@ public class RecommendationService {
         return toResponse(recommendationRepository.save(recommendation));
     }
 
-    private Recommendation buildSkillRecommendation(Long userId, LearnerSkillProfile profile, int availableMinutes) {
+    private Recommendation buildSkillRecommendation(
+            Long userId,
+            LearnerSkillProfile profile,
+            int availableMinutes,
+            Optional<LearningGoal> activeGoal
+    ) {
         Skill skill = profile.getSkill();
         double masteryScore = valueOrDefault(profile.getMasteryScore(), 50.0);
         double weaknessScore = clamp(100.0 - masteryScore);
         double forgettingRisk = calculateForgettingRisk(profile.getLastPracticedAt());
-        double goalRelevance = DEFAULT_GOAL_RELEVANCE;
+        double goalRelevance = calculateGoalRelevance(activeGoal, skill);
         double prerequisiteImportance = calculatePrerequisiteImportance(skill);
         double timeFit = calculateTimeFit(availableMinutes);
         double recentPracticePenalty = calculateRecentPracticePenalty(profile.getLastPracticedAt());
@@ -119,7 +145,10 @@ public class RecommendationService {
                 recentPracticePenalty
         );
         RecommendationType type = masteryScore < 50.0 ? RecommendationType.LEARN_SKILL : RecommendationType.REVIEW_SKILL;
-        String reasonText = buildSkillReason(skill, masteryScore, forgettingRisk, recentPracticePenalty);
+        String reasonText = appendGoalReason(
+                buildSkillReason(skill, masteryScore, forgettingRisk, recentPracticePenalty),
+                activeGoal
+        );
 
         return new Recommendation(
                 userId,
@@ -138,12 +167,17 @@ public class RecommendationService {
         );
     }
 
-    private Recommendation buildErrorRecommendation(Long userId, ErrorEntry errorEntry, int availableMinutes) {
+    private Recommendation buildErrorRecommendation(
+            Long userId,
+            ErrorEntry errorEntry,
+            int availableMinutes,
+            Optional<LearningGoal> activeGoal
+    ) {
         Skill skill = errorEntry.getSkill();
         int repeatedCount = errorEntry.getRepeatedCount() == null ? 1 : errorEntry.getRepeatedCount();
         double weaknessScore = clamp(70.0 + repeatedCount * 10.0);
         double forgettingRisk = calculateForgettingRisk(errorEntry.getLastOccurredAt());
-        double goalRelevance = DEFAULT_GOAL_RELEVANCE;
+        double goalRelevance = calculateGoalRelevance(activeGoal, skill);
         double prerequisiteImportance = skill == null ? 50.0 : calculatePrerequisiteImportance(skill);
         double timeFit = calculateTimeFit(availableMinutes);
         double recentPracticePenalty = 0.0;
@@ -172,8 +206,76 @@ public class RecommendationService {
                 prerequisiteImportance,
                 timeFit,
                 recentPracticePenalty,
-                buildErrorReason(skill, repeatedCount)
+                appendGoalReason(buildErrorReason(skill, repeatedCount), activeGoal)
         );
+    }
+
+    double calculateGoalRelevance(Optional<LearningGoal> activeGoal, Skill skill) {
+        if (activeGoal.isEmpty()) {
+            return DEFAULT_GOAL_RELEVANCE;
+        }
+
+        LearningGoal goal = activeGoal.get();
+        FocusSkill focusSkill = goal.getFocusSkill();
+        if (focusSkill == FocusSkill.GRAMMAR) {
+            return isGrammarRelated(skill) ? 90.0 : 65.0;
+        }
+        if (focusSkill == FocusSkill.VOCABULARY) {
+            return isVocabularyRelated(skill) ? 90.0 : 65.0;
+        }
+        if (focusSkill == FocusSkill.WRITING) {
+            return isWritingRelated(skill) ? 85.0 : 65.0;
+        }
+        if (focusSkill != null && focusSkill != FocusSkill.BALANCED) {
+            return matchesFocusSkill(focusSkill, skill) ? 90.0 : 65.0;
+        }
+        if (goal.getGoalType() == GoalType.TOPIK) {
+            return isTopikRelated(skill) ? 85.0 : 70.0;
+        }
+        return 75.0;
+    }
+
+    private boolean isTopikRelated(Skill skill) {
+        if (skill == null || skill.getType() == null) return false;
+        return skill.getType() == SkillType.GRAMMAR
+                || skill.getType() == SkillType.READING
+                || skill.getType() == SkillType.VOCABULARY;
+    }
+
+    private boolean isGrammarRelated(Skill skill) {
+        return skill != null && (skill.getType() == SkillType.GRAMMAR
+                || containsSkillText(skill, "grammar", "particle", "word_order", "sentence_order"));
+    }
+
+    private boolean isVocabularyRelated(Skill skill) {
+        return skill != null && (skill.getType() == SkillType.VOCABULARY
+                || containsSkillText(skill, "vocabulary", "vocab"));
+    }
+
+    private boolean isWritingRelated(Skill skill) {
+        return skill != null && (skill.getType() == SkillType.GRAMMAR
+                || containsSkillText(skill, "grammar", "particle", "word_order", "sentence_order"));
+    }
+
+    private boolean matchesFocusSkill(FocusSkill focusSkill, Skill skill) {
+        if (skill == null || skill.getType() == null) return false;
+        return skill.getType().name().equals(focusSkill.name());
+    }
+
+    private boolean containsSkillText(Skill skill, String... keywords) {
+        String code = skill.getCode() == null ? "" : skill.getCode().toLowerCase(Locale.ROOT);
+        String name = skill.getNameVi() == null ? "" : skill.getNameVi().toLowerCase(Locale.ROOT);
+        for (String keyword : keywords) {
+            if (code.contains(keyword) || name.contains(keyword)) return true;
+        }
+        return false;
+    }
+
+    private String appendGoalReason(String reason, Optional<LearningGoal> activeGoal) {
+        if (activeGoal.isEmpty()) {
+            return reason;
+        }
+        return reason + " Phù hợp với mục tiêu " + activeGoal.get().getGoalType().name() + " hiện tại.";
     }
 
     private double calculatePriorityScore(

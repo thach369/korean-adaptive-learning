@@ -10,6 +10,11 @@ import com.koreanlearning.errornotebook.ErrorSeverity;
 import com.koreanlearning.errornotebook.ErrorSourceType;
 import com.koreanlearning.errornotebook.ErrorStatus;
 import com.koreanlearning.errornotebook.ErrorType;
+import com.koreanlearning.goal.FocusSkill;
+import com.koreanlearning.goal.GoalType;
+import com.koreanlearning.goal.KoreanLevel;
+import com.koreanlearning.goal.LearningGoal;
+import com.koreanlearning.goal.LearningGoalRepository;
 import com.koreanlearning.learnerprofile.LearnerSkillProfile;
 import com.koreanlearning.learnerprofile.LearnerSkillProfileRepository;
 import com.koreanlearning.recommendation.dto.DailyPlanResponse;
@@ -19,6 +24,7 @@ import com.koreanlearning.recommendation.dto.UpdateRecommendationStatusRequest;
 import com.koreanlearning.skill.Skill;
 import com.koreanlearning.skill.SkillPrerequisiteRepository;
 import com.koreanlearning.skill.SkillType;
+import com.koreanlearning.user.UserAccount;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -45,6 +51,9 @@ class RecommendationServiceTest {
     @Mock
     private SkillPrerequisiteRepository skillPrerequisiteRepository;
 
+    @Mock
+    private LearningGoalRepository learningGoalRepository;
+
     private RecommendationService recommendationService;
 
     @BeforeEach
@@ -53,8 +62,76 @@ class RecommendationServiceTest {
                 recommendationRepository,
                 learnerSkillProfileRepository,
                 errorEntryRepository,
-                skillPrerequisiteRepository
+                skillPrerequisiteRepository,
+                learningGoalRepository
         );
+    }
+
+    @Test
+    void shouldIncreaseGoalRelevanceForTopikRelatedSkill() {
+        Skill grammarSkill = skill(4L, "particle_e_eseo", "Trợ từ 에/에서", SkillType.GRAMMAR);
+        when(learningGoalRepository.findByUserIdAndActiveTrue(10L))
+                .thenReturn(Optional.of(goal(GoalType.TOPIK, null)));
+        when(learnerSkillProfileRepository.findByUserId(10L))
+                .thenReturn(List.of(profile(10L, grammarSkill, 40.0, null)));
+        when(errorEntryRepository.findByUserIdAndStatusOrderByLastOccurredAtDesc(10L, ErrorStatus.NEED_REVIEW))
+                .thenReturn(List.of());
+        when(skillPrerequisiteRepository.existsByPrerequisiteSkillId(4L)).thenReturn(false);
+        mockSaveWithIds();
+
+        DailyPlanResponse response = recommendationService.generateDailyPlan(
+                new GenerateRecommendationRequest(10L, 30, 5)
+        );
+
+        assertThat(response.recommendations().get(0).goalRelevance()).isEqualTo(85.0);
+        assertThat(response.recommendations().get(0).reasonText()).contains("TOPIK");
+    }
+
+    @Test
+    void shouldGiveGrammarSkillHigherRelevanceForGrammarFocus() {
+        Skill grammarSkill = skill(4L, "particle_e_eseo", "Trợ từ 에/에서", SkillType.GRAMMAR);
+        Skill listeningSkill = skill(5L, "basic_listening", "Nghe cơ bản", SkillType.LISTENING);
+        when(learningGoalRepository.findByUserIdAndActiveTrue(10L))
+                .thenReturn(Optional.of(goal(GoalType.GENERAL, FocusSkill.GRAMMAR)));
+        when(learnerSkillProfileRepository.findByUserId(10L)).thenReturn(List.of(
+                profile(10L, grammarSkill, 40.0, null),
+                profile(10L, listeningSkill, 40.0, null)
+        ));
+        when(errorEntryRepository.findByUserIdAndStatusOrderByLastOccurredAtDesc(10L, ErrorStatus.NEED_REVIEW))
+                .thenReturn(List.of());
+        when(skillPrerequisiteRepository.existsByPrerequisiteSkillId(any())).thenReturn(false);
+        mockSaveWithIds();
+
+        DailyPlanResponse response = recommendationService.generateDailyPlan(
+                new GenerateRecommendationRequest(10L, 30, 5)
+        );
+
+        RecommendationResponse grammar = response.recommendations().stream()
+                .filter(item -> item.skillCode().equals("particle_e_eseo"))
+                .findFirst().orElseThrow();
+        RecommendationResponse listening = response.recommendations().stream()
+                .filter(item -> item.skillCode().equals("basic_listening"))
+                .findFirst().orElseThrow();
+        assertThat(grammar.goalRelevance()).isEqualTo(90.0);
+        assertThat(listening.goalRelevance()).isEqualTo(65.0);
+    }
+
+    @Test
+    void shouldFallbackToDefaultGoalRelevanceWithoutActiveGoal() {
+        Skill skill = skill(4L, "particle_e_eseo", "Trợ từ 에/에서");
+        when(learningGoalRepository.findByUserIdAndActiveTrue(10L)).thenReturn(Optional.empty());
+        when(learnerSkillProfileRepository.findByUserId(10L))
+                .thenReturn(List.of(profile(10L, skill, 40.0, null)));
+        when(errorEntryRepository.findByUserIdAndStatusOrderByLastOccurredAtDesc(10L, ErrorStatus.NEED_REVIEW))
+                .thenReturn(List.of());
+        when(skillPrerequisiteRepository.existsByPrerequisiteSkillId(4L)).thenReturn(false);
+        mockSaveWithIds();
+
+        DailyPlanResponse response = recommendationService.generateDailyPlan(
+                new GenerateRecommendationRequest(10L, 30, 5)
+        );
+
+        assertThat(response.recommendations().get(0).goalRelevance()).isEqualTo(70.0);
     }
 
     @Test
@@ -259,10 +336,31 @@ class RecommendationServiceTest {
     }
 
     private Skill skill(Long id, String code, String nameVi) {
-        Skill skill = new Skill(code, nameVi, null, null, SkillType.GRAMMAR, 1, true);
+        return skill(id, code, nameVi, SkillType.GRAMMAR);
+    }
+
+    private Skill skill(Long id, String code, String nameVi, SkillType skillType) {
+        Skill skill = new Skill(code, nameVi, null, null, skillType, 1, true);
         skill.setId(id);
         skill.setCreatedAt(Instant.parse("2026-07-16T00:00:00Z"));
         skill.setUpdatedAt(Instant.parse("2026-07-16T00:00:00Z"));
         return skill;
+    }
+
+    private LearningGoal goal(GoalType goalType, FocusSkill focusSkill) {
+        UserAccount user = new UserAccount("student@example.com", "hash", "Nguyễn Minh");
+        user.setId(10L);
+        LearningGoal goal = new LearningGoal(
+                user,
+                goalType,
+                KoreanLevel.BEGINNER,
+                KoreanLevel.ELEMENTARY,
+                null,
+                30,
+                null,
+                focusSkill
+        );
+        goal.setId(1L);
+        return goal;
     }
 }
