@@ -3,10 +3,12 @@ package com.koreanlearning.learnerprofile;
 import com.koreanlearning.learnerprofile.dto.LearnerSkillProfileResponse;
 import com.koreanlearning.learnerprofile.dto.MasteryUpdateRequest;
 import com.koreanlearning.learnerprofile.dto.SkillEvidenceResponse;
+import com.koreanlearning.security.CurrentUserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,9 +22,38 @@ import org.springframework.web.bind.annotation.RestController;
 public class LearnerProfileController {
 
     private final LearnerProfileService learnerProfileService;
+    private final CurrentUserService currentUserService;
 
-    public LearnerProfileController(LearnerProfileService learnerProfileService) {
+    public LearnerProfileController(
+            LearnerProfileService learnerProfileService,
+            CurrentUserService currentUserService
+    ) {
         this.learnerProfileService = learnerProfileService;
+        this.currentUserService = currentUserService;
+    }
+
+    @GetMapping("/me")
+    @Operation(summary = "Get all skill profiles of the current user")
+    List<LearnerSkillProfileResponse> getMyProfiles(Authentication authentication) {
+        return learnerProfileService.getProfilesByUser(currentUserService.getCurrentUserId(authentication));
+    }
+
+    @GetMapping("/me/skills/{skillId}")
+    @Operation(summary = "Get the current user's profile for one skill")
+    LearnerSkillProfileResponse getMyProfileBySkill(
+            Authentication authentication,
+            @PathVariable Long skillId
+    ) {
+        return learnerProfileService.getProfileByUserAndSkill(
+                currentUserService.getCurrentUserId(authentication),
+                skillId
+        );
+    }
+
+    @GetMapping("/me/evidence")
+    @Operation(summary = "Get all skill evidence of the current user")
+    List<SkillEvidenceResponse> getMyEvidence(Authentication authentication) {
+        return learnerProfileService.getEvidenceByUser(currentUserService.getCurrentUserId(authentication));
     }
 
     @GetMapping("/users/{userId}")

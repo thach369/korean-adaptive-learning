@@ -2,6 +2,7 @@ package com.koreanlearning.quiz;
 
 import com.koreanlearning.quiz.dto.CompleteQuizSessionResponse;
 import com.koreanlearning.quiz.dto.CreateQuizSessionRequest;
+import com.koreanlearning.quiz.dto.CreateMyQuizSessionRequest;
 import com.koreanlearning.quiz.dto.NextQuestionResponse;
 import com.koreanlearning.quiz.dto.QuizAnswerResultResponse;
 import com.koreanlearning.quiz.dto.QuizSessionResponse;
@@ -10,6 +11,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import com.koreanlearning.security.CurrentUserService;
+import org.springframework.security.core.Authentication;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,9 +28,30 @@ import org.springframework.web.bind.annotation.RestController;
 public class QuizController {
 
     private final QuizService quizService;
+    private final CurrentUserService currentUserService;
 
-    public QuizController(QuizService quizService) {
+    public QuizController(QuizService quizService, CurrentUserService currentUserService) {
         this.quizService = quizService;
+        this.currentUserService = currentUserService;
+    }
+
+    @PostMapping("/me")
+    @Operation(summary = "Create a quiz session for the current user")
+    ResponseEntity<QuizSessionResponse> createMySession(
+            Authentication authentication,
+            @Valid @RequestBody CreateMyQuizSessionRequest request
+    ) {
+        CreateQuizSessionRequest serviceRequest = new CreateQuizSessionRequest(
+                currentUserService.getCurrentUserId(authentication),
+                request.purpose()
+        );
+        return ResponseEntity.status(HttpStatus.CREATED).body(quizService.createSession(serviceRequest));
+    }
+
+    @GetMapping("/me")
+    @Operation(summary = "Get quiz sessions of the current user")
+    List<QuizSessionResponse> getMySessions(Authentication authentication) {
+        return quizService.getSessionsByUser(currentUserService.getCurrentUserId(authentication));
     }
 
     @PostMapping
