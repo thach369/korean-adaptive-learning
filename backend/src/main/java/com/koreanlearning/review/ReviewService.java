@@ -1,0 +1,381 @@
+package com.koreanlearning.review;
+
+import com.koreanlearning.common.exception.BadRequestException;
+import com.koreanlearning.common.exception.ResourceNotFoundException;
+import com.koreanlearning.errornotebook.ErrorEntry;
+import com.koreanlearning.errornotebook.ErrorEntryRepository;
+import com.koreanlearning.errornotebook.ErrorSeverity;
+import com.koreanlearning.errornotebook.ErrorStatus;
+import com.koreanlearning.errornotebook.ErrorNotebookService;
+import com.koreanlearning.errornotebook.dto.UpdateErrorStatusRequest;
+import com.koreanlearning.learnerprofile.EvidenceSourceType;
+import com.koreanlearning.learnerprofile.LearnerProfileService;
+import com.koreanlearning.learnerprofile.LearnerSkillProfile;
+import com.koreanlearning.learnerprofile.LearnerSkillProfileRepository;
+import com.koreanlearning.learnerprofile.dto.LearnerSkillProfileResponse;
+import com.koreanlearning.learnerprofile.dto.MasteryUpdateRequest;
+import com.koreanlearning.question.Question;
+import com.koreanlearning.question.QuestionOption;
+import com.koreanlearning.question.QuestionSkillRepository;
+import com.koreanlearning.recommendation.Recommendation;
+import com.koreanlearning.recommendation.RecommendationRepository;
+import com.koreanlearning.recommendation.RecommendationStatus;
+import com.koreanlearning.recommendation.RecommendationType;
+import com.koreanlearning.review.dto.ReviewItemResponse;
+import com.koreanlearning.review.dto.ReviewOptionResponse;
+import com.koreanlearning.review.dto.ReviewSessionResponse;
+import com.koreanlearning.review.dto.StartReviewRequest;
+import com.koreanlearning.review.dto.SubmitReviewAnswerRequest;
+import com.koreanlearning.review.dto.SubmitReviewAnswerResponse;
+import com.koreanlearning.skill.Skill;
+import java.text.Normalizer;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+public class ReviewService {
+
+    private static final int DEFAULT_LIMIT = 5;
+
+    private final ReviewSessionRepository sessionRepository;
+    private final ReviewItemRepository itemRepository;
+    private final ErrorEntryRepository errorEntryRepository;
+    private final LearnerSkillProfileRepository profileRepository;
+    private final RecommendationRepository recommendationRepository;
+    private final QuestionSkillRepository questionSkillRepository;
+    private final LearnerProfileService learnerProfileService;
+    private final ErrorNotebookService errorNotebookService;
+
+    public ReviewService(
+            ReviewSessionRepository sessionRepository,
+            ReviewItemRepository itemRepository,
+            ErrorEntryRepository errorEntryRepository,
+            LearnerSkillProfileRepository profileRepository,
+            RecommendationRepository recommendationRepository,
+            QuestionSkillRepository questionSkillRepository,
+            LearnerProfileService learnerProfileService,
+            ErrorNotebookService errorNotebookService
+    ) {
+        this.sessionRepository = sessionRepository;
+        this.itemRepository = itemRepository;
+        this.errorEntryRepository = errorEntryRepository;
+        this.profileRepository = profileRepository;
+        this.recommendationRepository = recommendationRepository;
+        this.questionSkillRepository = questionSkillRepository;
+        this.learnerProfileService = learnerProfileService;
+        this.errorNotebookService = errorNotebookService;
+    }
+
+    @Transactional
+    public ReviewSessionResponse startReview(Long userId, StartReviewRequest request) {
+        Optional<ReviewSession> current = findCurrentSession(userId);
+        if (current.isPresent()) {
+            return toSessionResponse(current.get());
+        }
+
+        ReviewType reviewType = request.reviewType() == null ? ReviewType.MIXED : request.reviewType();
+        int limit = request.limit() == null ? DEFAULT_LIMIT : request.limit();
+        validateLimit(limit);
+
+        ReviewSession session = sessionRepository.save(new ReviewSession(userId, reviewType));
+        List<ReviewCandidate> candidates = buildCandidates(userId, reviewType, limit);
+        candidates.forEach(candidate -> itemRepository.save(new ReviewItem(
+                session,
+                candidate.skill(),
+                candidate.question(),
+                candidate.errorEntry() == null ? null : candidate.errorEntry().getId(),
+                candidate.question() == null ? candidate.errorEntry().getOriginalText() : candidate.question().getContent(),
+                candidate.question() == null ? candidate.errorEntry().getCorrectedText() : candidate.question().getCorrectAnswer()
+        )));
+
+        session.setTotalItems(candidates.size());
+        session.setCorrectItems(0);
+        ReviewSession savedSession = sessionRepository.save(session);
+        return toSessionResponse(savedSession);
+    }
+
+    public ReviewSessionResponse getReviewSession(Long userId, Long sessionId) {
+        return toSessionResponse(findOwnedSession(userId, sessionId));
+    }
+
+    public ReviewSessionResponse getCurrentReview(Long userId) {
+        return findCurrentSession(userId)
+                .map(this::toSessionResponse)
+                .orElseThrow(() -> new ResourceNotFoundException("Không có phiên Smart Review đang thực hiện."));
+    }
+
+    @Transactional
+    public SubmitReviewAnswerResponse submitAnswer(
+            Long userId,
+            Long sessionId,
+            Long itemId,
+            SubmitReviewAnswerRequest request
+    ) {
+        ReviewSession session = findOwnedSession(userId, sessionId);
+        ensureInProgress(session);
+        ReviewItem item = itemRepository.findBySessionIdAndId(sessionId, itemId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Không tìm thấy review item " + itemId + " trong session " + sessionId
+                ));
+        if (item.getAnsweredAt() != null || item.getUserAnswer() != null) {
+            throw new BadRequestException("Review item này đã được trả lời.");
+        }
+
+        boolean correct = normalize(request.answer()).equals(normalize(item.getCorrectAnswer()));
+        item.setUserAnswer(request.answer().trim());
+        item.setCorrect(correct);
+        item.setAnsweredAt(LocalDateTime.now());
+        ReviewItem savedItem = itemRepository.save(item);
+
+        Double updatedMasteryScore = updateMastery(userId, savedItem, correct, request.responseTimeSeconds());
+        updateErrorStatusAfterCorrectAnswer(savedItem, correct);
+
+        if (correct) {
+            session.setCorrectItems(valueOrZero(session.getCorrectItems()) + 1);
+            sessionRepository.save(session);
+        }
+
+        return new SubmitReviewAnswerResponse(
+                savedItem.getId(),
+                correct,
+                savedItem.getCorrectAnswer(),
+                explanation(savedItem),
+                updatedMasteryScore
+        );
+    }
+
+    @Transactional
+    public ReviewSessionResponse completeReview(Long userId, Long sessionId) {
+        ReviewSession session = findOwnedSession(userId, sessionId);
+        ensureInProgress(session);
+        session.setStatus(ReviewSessionStatus.COMPLETED);
+        session.setCompletedAt(LocalDateTime.now());
+        session.setTotalItems(Math.toIntExact(itemRepository.countBySessionId(sessionId)));
+        session.setCorrectItems(Math.toIntExact(itemRepository.countBySessionIdAndCorrectTrue(sessionId)));
+        return toSessionResponse(sessionRepository.save(session));
+    }
+
+    @Transactional
+    public ReviewSessionResponse cancelReview(Long userId, Long sessionId) {
+        ReviewSession session = findOwnedSession(userId, sessionId);
+        ensureInProgress(session);
+        session.setStatus(ReviewSessionStatus.CANCELLED);
+        session.setCompletedAt(LocalDateTime.now());
+        return toSessionResponse(sessionRepository.save(session));
+    }
+
+    private List<ReviewCandidate> buildCandidates(Long userId, ReviewType reviewType, int limit) {
+        List<ReviewCandidate> result = new ArrayList<>();
+        Set<String> selectedKeys = new HashSet<>();
+        List<ErrorEntry> errors = errorEntryRepository.findByUserId(userId).stream()
+                .filter(error -> error.getStatus() == ErrorStatus.NEED_REVIEW
+                        || error.getStatus() == ErrorStatus.PRACTICING)
+                .sorted(errorPriorityComparator())
+                .toList();
+
+        if (reviewType != ReviewType.WEAK_SKILL) {
+            errors.stream()
+                    .filter(error -> error.getSeverity() == ErrorSeverity.HIGH
+                            || valueOrZero(error.getRepeatedCount()) >= 3)
+                    .forEach(error -> addErrorCandidate(result, selectedKeys, error, limit));
+        }
+
+        if (reviewType != ReviewType.ERROR_REVIEW) {
+            profileRepository.findByUserId(userId).stream()
+                    .sorted(Comparator.comparingDouble(profile -> mastery(profile.getMasteryScore())))
+                    .filter(profile -> mastery(profile.getMasteryScore()) < 60.0)
+                    .forEach(profile -> addSkillCandidate(result, selectedKeys, profile.getSkill(), limit));
+        }
+
+        if (reviewType == ReviewType.MIXED || reviewType == ReviewType.DAILY_REVIEW) {
+            recommendationRepository.findByUserIdAndStatusOrderByPriorityScoreDesc(
+                    userId,
+                    RecommendationStatus.PENDING
+            ).stream()
+                    .filter(recommendation -> recommendation.getType() == RecommendationType.PRACTICE_ERROR
+                            || recommendation.getType() == RecommendationType.REVIEW_SKILL)
+                    .forEach(recommendation -> addRecommendationCandidate(result, selectedKeys, recommendation, limit));
+        }
+
+        if (reviewType != ReviewType.WEAK_SKILL) {
+            errors.forEach(error -> addErrorCandidate(result, selectedKeys, error, limit));
+        }
+        return result.stream().limit(limit).toList();
+    }
+
+    private void addErrorCandidate(
+            List<ReviewCandidate> result,
+            Set<String> selectedKeys,
+            ErrorEntry error,
+            int limit
+    ) {
+        if (result.size() >= limit) return;
+        Skill skill = error.getSkill();
+        Question question = findActiveQuestion(skill).orElse(null);
+        String key = question == null ? "E:" + error.getId() : "Q:" + question.getId();
+        if (question == null && (error.getCorrectedText() == null || error.getCorrectedText().isBlank())) return;
+        if (selectedKeys.add(key)) result.add(new ReviewCandidate(skill, question, error));
+    }
+
+    private void addSkillCandidate(
+            List<ReviewCandidate> result,
+            Set<String> selectedKeys,
+            Skill skill,
+            int limit
+    ) {
+        if (result.size() >= limit) return;
+        findActiveQuestion(skill).ifPresent(question -> {
+            if (selectedKeys.add("Q:" + question.getId())) {
+                result.add(new ReviewCandidate(skill, question, null));
+            }
+        });
+    }
+
+    private void addRecommendationCandidate(
+            List<ReviewCandidate> result,
+            Set<String> selectedKeys,
+            Recommendation recommendation,
+            int limit
+    ) {
+        if (result.size() >= limit) return;
+        if (recommendation.getType() == RecommendationType.PRACTICE_ERROR
+                && recommendation.getTargetId() != null) {
+            errorEntryRepository.findById(recommendation.getTargetId())
+                    .ifPresent(error -> addErrorCandidate(result, selectedKeys, error, limit));
+            return;
+        }
+        addSkillCandidate(result, selectedKeys, recommendation.getSkill(), limit);
+    }
+
+    private Optional<Question> findActiveQuestion(Skill skill) {
+        if (skill == null || skill.getId() == null) return Optional.empty();
+        return questionSkillRepository.findAllBySkillIdOrderByIdAsc(skill.getId()).stream()
+                .map(questionSkill -> questionSkill.getQuestion())
+                .filter(question -> Boolean.TRUE.equals(question.getActive()))
+                .findFirst();
+    }
+
+    private Optional<ReviewSession> findCurrentSession(Long userId) {
+        return sessionRepository.findByUserIdAndStatus(userId, ReviewSessionStatus.IN_PROGRESS).stream()
+                .max(Comparator.comparing(
+                        ReviewSession::getStartedAt,
+                        Comparator.nullsFirst(Comparator.naturalOrder())
+                ));
+    }
+
+    private ReviewSession findOwnedSession(Long userId, Long sessionId) {
+        ReviewSession session = sessionRepository.findById(sessionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy review session với id: " + sessionId));
+        if (!session.getUserId().equals(userId)) {
+            throw new AccessDeniedException("Bạn không có quyền truy cập review session của user khác.");
+        }
+        return session;
+    }
+
+    private void ensureInProgress(ReviewSession session) {
+        if (session.getStatus() != ReviewSessionStatus.IN_PROGRESS) {
+            throw new BadRequestException("Review session không còn ở trạng thái IN_PROGRESS.");
+        }
+    }
+
+    private Double updateMastery(Long userId, ReviewItem item, boolean correct, Integer responseTimeSeconds) {
+        if (item.getSkill() == null) return null;
+        int difficulty = item.getQuestion() == null || item.getQuestion().getDifficultyLevel() == null
+                ? 2 : item.getQuestion().getDifficultyLevel();
+        LearnerSkillProfileResponse profile = learnerProfileService.updateMastery(new MasteryUpdateRequest(
+                userId,
+                item.getSkill().getId(),
+                EvidenceSourceType.REVIEW,
+                item.getId(),
+                correct,
+                difficulty,
+                responseTimeSeconds,
+                false,
+                false
+        ));
+        return profile.masteryScore();
+    }
+
+    private void updateErrorStatusAfterCorrectAnswer(ReviewItem item, boolean correct) {
+        if (!correct || item.getErrorEntryId() == null) return;
+        errorEntryRepository.findById(item.getErrorEntryId()).ifPresent(error -> {
+            ErrorStatus status = valueOrZero(error.getRepeatedCount()) <= 1
+                    ? ErrorStatus.RESOLVED : ErrorStatus.PRACTICING;
+            errorNotebookService.updateStatus(error.getId(), new UpdateErrorStatusRequest(status));
+        });
+    }
+
+    private ReviewSessionResponse toSessionResponse(ReviewSession session) {
+        List<ReviewItemResponse> items = itemRepository.findBySessionId(session.getId()).stream()
+                .sorted(Comparator.comparing(ReviewItem::getId))
+                .map(this::toItemResponse)
+                .toList();
+        return new ReviewSessionResponse(
+                session.getId(), session.getUserId(), session.getReviewType(), session.getStatus(),
+                session.getTotalItems(), session.getCorrectItems(), session.getStartedAt(),
+                session.getCompletedAt(), items
+        );
+    }
+
+    private ReviewItemResponse toItemResponse(ReviewItem item) {
+        Skill skill = item.getSkill();
+        Question question = item.getQuestion();
+        List<ReviewOptionResponse> options = question == null ? List.of() : question.getOptions().stream()
+                .sorted(Comparator.comparing(QuestionOption::getOrderIndex, Comparator.nullsLast(Integer::compareTo)))
+                .map(option -> new ReviewOptionResponse(option.getId(), option.getLabel(), option.getContent()))
+                .toList();
+        return new ReviewItemResponse(
+                item.getId(),
+                skill == null ? null : skill.getId(),
+                skill == null ? null : skill.getCode(),
+                skill == null ? null : skill.getNameVi(),
+                question == null ? null : question.getId(),
+                item.getErrorEntryId(),
+                item.getPromptText(),
+                options,
+                item.getAnsweredAt() != null,
+                item.getCorrect(),
+                explanation(item)
+        );
+    }
+
+    private String explanation(ReviewItem item) {
+        if (item.getQuestion() != null) return item.getQuestion().getExplanation();
+        if (item.getErrorEntryId() == null) return null;
+        return errorEntryRepository.findById(item.getErrorEntryId())
+                .map(ErrorEntry::getExplanationVi)
+                .orElse(null);
+    }
+
+    private Comparator<ErrorEntry> errorPriorityComparator() {
+        return Comparator.<ErrorEntry>comparingInt(error ->
+                        error.getSeverity() == ErrorSeverity.HIGH ? 1 : 0)
+                .reversed()
+                .thenComparing(error -> valueOrZero(error.getRepeatedCount()), Comparator.reverseOrder())
+                .thenComparing(ErrorEntry::getLastOccurredAt, Comparator.nullsLast(Comparator.reverseOrder()));
+    }
+
+    private void validateLimit(int limit) {
+        if (limit < 1 || limit > 20) throw new BadRequestException("Review limit phải từ 1 đến 20.");
+    }
+
+    private String normalize(String value) {
+        if (value == null) return "";
+        return Normalizer.normalize(value.trim(), Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+    }
+
+    private int valueOrZero(Integer value) { return value == null ? 0 : value; }
+    private double mastery(Double value) { return value == null ? 50.0 : value; }
+
+    private record ReviewCandidate(Skill skill, Question question, ErrorEntry errorEntry) {}
+}

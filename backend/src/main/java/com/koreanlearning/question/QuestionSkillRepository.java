@@ -8,6 +8,8 @@ public interface QuestionSkillRepository extends JpaRepository<QuestionSkill, Lo
 
     List<QuestionSkill> findAllByQuestionIdOrderByIdAsc(Long questionId);
 
+    List<QuestionSkill> findAllBySkillIdOrderByIdAsc(Long skillId);
+
     boolean existsByQuestionIdAndSkillId(Long questionId, Long skillId);
 
     Optional<QuestionSkill> findByQuestionIdAndSkillId(Long questionId, Long skillId);
