@@ -1,5 +1,7 @@
 package com.koreanlearning.course;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.koreanlearning.common.exception.BadRequestException;
 import com.koreanlearning.common.exception.ForbiddenException;
 import com.koreanlearning.common.exception.ResourceNotFoundException;
@@ -9,6 +11,8 @@ import com.koreanlearning.course.dto.LearningLevelResponse;
 import com.koreanlearning.course.dto.LessonDetailResponse;
 import com.koreanlearning.course.dto.LessonProgressResponse;
 import com.koreanlearning.course.dto.LessonRoadmapItemResponse;
+import com.koreanlearning.course.dto.LessonStepProgressResponse;
+import com.koreanlearning.course.dto.LessonStepResponse;
 import com.koreanlearning.course.dto.RoadmapResponse;
 import com.koreanlearning.course.dto.SelectLearningLevelRequest;
 import com.koreanlearning.course.dto.UpdateLessonProgressRequest;
@@ -38,6 +42,9 @@ public class CourseLearningService {
     private final UserLessonProgressRepository progressRepository;
     private final UserAccountRepository userAccountRepository;
     private final LearningGoalRepository learningGoalRepository;
+    private final LessonStepRepository lessonStepRepository;
+    private final UserLessonStepProgressRepository stepProgressRepository;
+    private final ObjectMapper objectMapper;
 
     public CourseLearningService(
             CourseRepository courseRepository,
@@ -46,7 +53,10 @@ public class CourseLearningService {
             UserLearningPreferenceRepository preferenceRepository,
             UserLessonProgressRepository progressRepository,
             UserAccountRepository userAccountRepository,
-            LearningGoalRepository learningGoalRepository
+            LearningGoalRepository learningGoalRepository,
+            LessonStepRepository lessonStepRepository,
+            UserLessonStepProgressRepository stepProgressRepository,
+            ObjectMapper objectMapper
     ) {
         this.courseRepository = courseRepository;
         this.chapterRepository = chapterRepository;
@@ -55,6 +65,9 @@ public class CourseLearningService {
         this.progressRepository = progressRepository;
         this.userAccountRepository = userAccountRepository;
         this.learningGoalRepository = learningGoalRepository;
+        this.lessonStepRepository = lessonStepRepository;
+        this.stepProgressRepository = stepProgressRepository;
+        this.objectMapper = objectMapper;
     }
 
     public LearningLevelResponse getSelectedLevel(Long userId) {
@@ -129,7 +142,10 @@ public class CourseLearningService {
                 .orElse(null);
         return new LessonDetailResponse(
                 lesson.getId(), lesson.getCode(), lesson.getTitle(), lesson.getDescription(), lesson.getContent(),
-                lesson.getEstimatedMinutes(), lesson.getLessonKind(), progress
+                lesson.getEstimatedMinutes(), lesson.getLessonKind(), progress,
+                lessonStepRepository.findByLessonIdOrderByOrderIndexAsc(lessonId).stream()
+                        .map(this::toStepResponse)
+                        .toList()
         );
     }
 
@@ -149,13 +165,20 @@ public class CourseLearningService {
     ) {
         validateScore(request.correctAnswers(), request.totalQuestions());
         Lesson lesson = findAccessibleLesson(userId, lessonId);
+        List<LessonStep> steps = lessonStepRepository.findByLessonIdOrderByOrderIndexAsc(lessonId);
+        if (!steps.isEmpty() && request.currentStep() >= steps.size()) {
+            throw new BadRequestException("Bước bài học không hợp lệ.");
+        }
         UserLessonProgress progress = progressRepository.findByUserIdAndLessonId(userId, lessonId)
                 .orElseGet(() -> new UserLessonProgress(findUser(userId), lesson));
         if (progress.getStatus() == LessonProgressStatus.COMPLETED) {
             throw new BadRequestException("Bài học đã hoàn thành, không thể cập nhật tiến độ đang học.");
         }
+        validateStepTransition(progress, steps, request);
         progress.update(request.currentStep(), request.correctAnswers(), request.totalQuestions());
-        return toProgressResponse(progressRepository.save(progress));
+        UserLessonProgress savedProgress = progressRepository.save(progress);
+        saveStepResponse(savedProgress, lessonId, request);
+        return toProgressResponse(savedProgress);
     }
 
     @Transactional
@@ -168,7 +191,19 @@ public class CourseLearningService {
         Lesson lesson = findAccessibleLesson(userId, lessonId);
         UserLessonProgress progress = progressRepository.findByUserIdAndLessonId(userId, lessonId)
                 .orElseGet(() -> new UserLessonProgress(findUser(userId), lesson));
-        progress.complete(request.correctAnswers(), request.totalQuestions());
+        long requiredStepCount = lessonStepRepository.countByLessonIdAndRequiredTrue(lessonId);
+        if (requiredStepCount > 0) {
+            if (progress.getId() == null) {
+                throw new BadRequestException("Bạn cần hoàn thành các hoạt động bắt buộc trước khi kết thúc bài học.");
+            }
+            long completedRequiredSteps = stepProgressRepository
+                    .countByLessonProgressIdAndCompletedTrueAndLessonStepRequiredTrue(progress.getId());
+            if (completedRequiredSteps < requiredStepCount) {
+                throw new BadRequestException("Bạn cần hoàn thành các hoạt động bắt buộc trước khi kết thúc bài học.");
+            }
+        }
+        int finalStep = Math.max(0, lessonStepRepository.findByLessonIdOrderByOrderIndexAsc(lessonId).size() - 1);
+        progress.complete(finalStep, request.correctAnswers(), request.totalQuestions());
         return toProgressResponse(progressRepository.save(progress));
     }
 
@@ -247,8 +282,83 @@ public class CourseLearningService {
         double accuracy = total == 0 ? 0.0 : correct * 100.0 / total;
         return new LessonProgressResponse(
                 progress.getId(), progress.getLesson().getId(), progress.getStatus(), progress.getCurrentStep(),
-                correct, total, accuracy, progress.getStartedAt(), progress.getCompletedAt(), progress.getUpdatedAt()
+                correct, total, accuracy, progress.getStartedAt(), progress.getCompletedAt(), progress.getUpdatedAt(),
+                progress.getId() == null ? List.of() : stepProgressRepository
+                        .findByLessonProgressIdOrderByLessonStepOrderIndexAsc(progress.getId()).stream()
+                        .map(this::toStepProgressResponse)
+                        .toList()
         );
+    }
+
+    private void saveStepResponse(
+            UserLessonProgress progress,
+            Long lessonId,
+            UpdateLessonProgressRequest request
+    ) {
+        if (request.lessonStepId() == null) return;
+        LessonStep step = lessonStepRepository.findByIdAndLessonId(request.lessonStepId(), lessonId)
+                .orElseThrow(() -> new BadRequestException("Bước bài học không thuộc bài đang học."));
+        int stepCorrect = request.stepCorrectAnswers() == null ? 0 : request.stepCorrectAnswers();
+        int stepTotal = request.stepTotalQuestions() == null ? 0 : request.stepTotalQuestions();
+        validateScore(stepCorrect, stepTotal);
+        String responseJson = normalizeJson(request.responseJson());
+        UserLessonStepProgress stepProgress = stepProgressRepository
+                .findByLessonProgressIdAndLessonStepId(progress.getId(), step.getId())
+                .orElseGet(() -> new UserLessonStepProgress(progress, step));
+        stepProgress.saveResponse(responseJson, Boolean.TRUE.equals(request.stepCompleted()), stepCorrect, stepTotal);
+        stepProgressRepository.save(stepProgress);
+    }
+
+    private void validateStepTransition(
+            UserLessonProgress progress,
+            List<LessonStep> steps,
+            UpdateLessonProgressRequest request
+    ) {
+        if (steps.isEmpty()) return;
+        int currentStep = Math.min(progress.getCurrentStep(), steps.size() - 1);
+        if (request.currentStep() > currentStep + 1) {
+            throw new BadRequestException("Không thể bỏ qua bước học bắt buộc.");
+        }
+        if (request.currentStep() == currentStep + 1) {
+            LessonStep stepBeingCompleted = steps.get(currentStep);
+            if (Boolean.TRUE.equals(stepBeingCompleted.getRequired())
+                    && (!stepBeingCompleted.getId().equals(request.lessonStepId())
+                    || !Boolean.TRUE.equals(request.stepCompleted()))) {
+                throw new BadRequestException("Hãy hoàn thành hoạt động hiện tại trước khi tiếp tục.");
+            }
+        }
+    }
+
+    private LessonStepResponse toStepResponse(LessonStep step) {
+        return new LessonStepResponse(
+                step.getId(), step.getCode(), step.getType(), step.getTitle(), step.getOrderIndex(),
+                step.getRequired(), readJson(step.getSkillTags()), readJson(step.getContentJson())
+        );
+    }
+
+    private LessonStepProgressResponse toStepProgressResponse(UserLessonStepProgress progress) {
+        return new LessonStepProgressResponse(
+                progress.getId(), progress.getLessonStep().getId(), progress.getCompleted(),
+                progress.getCorrectAnswers(), progress.getTotalQuestions(), readJson(progress.getResponseJson()),
+                progress.getStartedAt(), progress.getCompletedAt(), progress.getUpdatedAt()
+        );
+    }
+
+    private String normalizeJson(String value) {
+        if (value == null || value.isBlank()) return "{}";
+        try {
+            return objectMapper.writeValueAsString(objectMapper.readTree(value));
+        } catch (Exception exception) {
+            throw new BadRequestException("Dữ liệu trả lời của bước học không hợp lệ.");
+        }
+    }
+
+    private JsonNode readJson(String value) {
+        try {
+            return objectMapper.readTree(value == null || value.isBlank() ? "{}" : value);
+        } catch (Exception exception) {
+            throw new BadRequestException("Dữ liệu nội dung bài học không hợp lệ.");
+        }
     }
 
     private TopikLevel requireSelectedLevel(Long userId) {

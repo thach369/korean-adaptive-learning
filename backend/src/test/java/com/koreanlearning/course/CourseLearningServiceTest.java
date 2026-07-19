@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 import com.koreanlearning.common.exception.BadRequestException;
@@ -13,6 +14,8 @@ import com.koreanlearning.course.dto.LearningLevelResponse;
 import com.koreanlearning.course.dto.LessonProgressResponse;
 import com.koreanlearning.course.dto.RoadmapResponse;
 import com.koreanlearning.course.dto.SelectLearningLevelRequest;
+import com.koreanlearning.course.dto.UpdateLessonProgressRequest;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.koreanlearning.goal.LearningGoalRepository;
 import com.koreanlearning.goal.TopikLevel;
 import com.koreanlearning.lesson.Lesson;
@@ -37,6 +40,8 @@ class CourseLearningServiceTest {
     @Mock private UserLessonProgressRepository progressRepository;
     @Mock private UserAccountRepository userAccountRepository;
     @Mock private LearningGoalRepository learningGoalRepository;
+    @Mock private LessonStepRepository lessonStepRepository;
+    @Mock private UserLessonStepProgressRepository stepProgressRepository;
 
     private CourseLearningService service;
     private UserAccount user;
@@ -52,7 +57,10 @@ class CourseLearningServiceTest {
                 preferenceRepository,
                 progressRepository,
                 userAccountRepository,
-                learningGoalRepository
+                learningGoalRepository,
+                lessonStepRepository,
+                stepProgressRepository,
+                new ObjectMapper()
         );
         user = new UserAccount("learner@example.com", "hash", "Learner");
         user.setId(10L);
@@ -117,6 +125,87 @@ class CourseLearningServiceTest {
         assertThat(response.progressId()).isEqualTo(300L);
         assertThat(response.status()).isEqualTo(LessonProgressStatus.IN_PROGRESS);
         verify(progressRepository).save(any(UserLessonProgress.class));
+    }
+
+    @Test
+    void shouldResumeExistingLessonWithoutCreatingDuplicateProgress() {
+        Lesson freeLesson = lesson(1L, "free", LessonAccessType.FREE, 1);
+        UserLessonProgress existing = new UserLessonProgress(user, freeLesson);
+        existing.setId(300L);
+        existing.update(3, 1, 2);
+        mockSelectedLevel();
+        when(lessonRepository.findById(1L)).thenReturn(Optional.of(freeLesson));
+        when(progressRepository.findByUserIdAndLessonId(10L, 1L)).thenReturn(Optional.of(existing));
+
+        LessonProgressResponse response = service.startLesson(10L, 1L);
+
+        assertThat(response.progressId()).isEqualTo(300L);
+        assertThat(response.currentStep()).isEqualTo(3);
+        verify(progressRepository, never()).save(any(UserLessonProgress.class));
+    }
+
+    @Test
+    void shouldPersistCurrentStepAndStepAnswer() {
+        Lesson freeLesson = lesson(1L, "free", LessonAccessType.FREE, 1);
+        UserLessonProgress progress = new UserLessonProgress(user, freeLesson);
+        progress.setId(300L);
+        LessonStep step = org.mockito.Mockito.mock(LessonStep.class);
+        when(step.getId()).thenReturn(501L);
+        mockSelectedLevel();
+        when(lessonRepository.findById(1L)).thenReturn(Optional.of(freeLesson));
+        when(progressRepository.findByUserIdAndLessonId(10L, 1L)).thenReturn(Optional.of(progress));
+        when(progressRepository.save(progress)).thenReturn(progress);
+        when(lessonStepRepository.findByLessonIdOrderByOrderIndexAsc(1L)).thenReturn(List.of(step, step, step));
+        when(step.getRequired()).thenReturn(true);
+        when(lessonStepRepository.findByIdAndLessonId(501L, 1L)).thenReturn(Optional.of(step));
+        when(stepProgressRepository.findByLessonProgressIdAndLessonStepId(300L, 501L)).thenReturn(Optional.empty());
+        when(stepProgressRepository.save(any(UserLessonStepProgress.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        LessonProgressResponse response = service.updateProgress(
+                10L,
+                1L,
+                new UpdateLessonProgressRequest(1, 1, 1, 501L, "{\"selected\":\"A\"}", true, 1, 1)
+        );
+
+        assertThat(response.currentStep()).isEqualTo(1);
+        verify(stepProgressRepository).save(any(UserLessonStepProgress.class));
+    }
+
+    @Test
+    void shouldRejectSkippingRequiredLessonSteps() {
+        Lesson freeLesson = lesson(1L, "free", LessonAccessType.FREE, 1);
+        UserLessonProgress progress = new UserLessonProgress(user, freeLesson);
+        progress.setId(300L);
+        LessonStep first = org.mockito.Mockito.mock(LessonStep.class);
+        LessonStep second = org.mockito.Mockito.mock(LessonStep.class);
+        LessonStep third = org.mockito.Mockito.mock(LessonStep.class);
+        mockSelectedLevel();
+        when(lessonRepository.findById(1L)).thenReturn(Optional.of(freeLesson));
+        when(progressRepository.findByUserIdAndLessonId(10L, 1L)).thenReturn(Optional.of(progress));
+        when(lessonStepRepository.findByLessonIdOrderByOrderIndexAsc(1L)).thenReturn(List.of(first, second, third));
+
+        assertThatThrownBy(() -> service.updateProgress(
+                10L,
+                1L,
+                new UpdateLessonProgressRequest(2, 0, 0, null, null, false, null, null)
+        )).isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Không thể bỏ qua");
+    }
+
+    @Test
+    void shouldRejectCompletionWhenRequiredStepsAreMissing() {
+        Lesson freeLesson = lesson(1L, "free", LessonAccessType.FREE, 1);
+        UserLessonProgress progress = new UserLessonProgress(user, freeLesson);
+        progress.setId(300L);
+        mockSelectedLevel();
+        when(lessonRepository.findById(1L)).thenReturn(Optional.of(freeLesson));
+        when(progressRepository.findByUserIdAndLessonId(10L, 1L)).thenReturn(Optional.of(progress));
+        when(lessonStepRepository.countByLessonIdAndRequiredTrue(1L)).thenReturn(8L);
+        when(stepProgressRepository.countByLessonProgressIdAndCompletedTrueAndLessonStepRequiredTrue(300L)).thenReturn(7L);
+
+        assertThatThrownBy(() -> service.completeLesson(10L, 1L, new CompleteLessonRequest(4, 5)))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("hoàn thành các hoạt động bắt buộc");
     }
 
     @Test

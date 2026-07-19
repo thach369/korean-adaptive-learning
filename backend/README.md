@@ -71,6 +71,8 @@ Các API dưới đây yêu cầu JWT của tài khoản `STUDENT` hoặc `ADMIN
 
 Migration V13 tạo dữ liệu Khóa học ban đầu; migration V14 tách Khóa học khỏi Lộ trình, mở miễn phí toàn bộ năm bài của Chương 1 theo thứ tự prerequisite và thêm metadata Premium cho Chương 2–3.
 
+Migration V18 bổ sung lesson engine theo dữ liệu với `lesson_steps` và `user_lesson_step_progress`. Bài 1 có 9 bước từ giới thiệu đến tổng kết; API lesson trả nội dung step, còn API progress lưu step hiện tại, câu trả lời và trạng thái hoàn thành từng step. Course progress vẫn độc lập với Roadmap progress.
+
 ## API lộ trình ôn tập TOPIK I trong 7 ngày
 
 Tiến độ lộ trình ôn tập được lưu độc lập với `user_lesson_progress` của Khóa học.

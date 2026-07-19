@@ -94,9 +94,9 @@ public class UserLessonProgress {
         this.totalQuestions = totalQuestions;
     }
 
-    public void complete(Integer correctAnswers, Integer totalQuestions) {
+    public void complete(Integer finalStep, Integer correctAnswers, Integer totalQuestions) {
         this.status = LessonProgressStatus.COMPLETED;
-        this.currentStep = 5;
+        this.currentStep = finalStep;
         this.correctAnswers = correctAnswers;
         this.totalQuestions = totalQuestions;
         this.completedAt = LocalDateTime.now();

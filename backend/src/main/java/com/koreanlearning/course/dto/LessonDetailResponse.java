@@ -1,6 +1,7 @@
 package com.koreanlearning.course.dto;
 
 import com.koreanlearning.course.LessonKind;
+import java.util.List;
 
 public record LessonDetailResponse(
         Long id,
@@ -10,6 +11,7 @@ public record LessonDetailResponse(
         String content,
         Integer estimatedMinutes,
         LessonKind lessonKind,
-        LessonProgressResponse progress
+        LessonProgressResponse progress,
+        List<LessonStepResponse> steps
 ) {
 }
