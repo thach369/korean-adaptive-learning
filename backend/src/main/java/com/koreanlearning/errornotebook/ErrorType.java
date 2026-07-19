@@ -8,5 +8,7 @@ public enum ErrorType {
     TENSE_ERROR,
     HONORIFIC_ERROR,
     SPELLING_ERROR,
+    LISTENING_ERROR,
+    READING_ERROR,
     UNKNOWN
 }

@@ -10,3 +10,4 @@ export const getRoadmapQuestions = (day) => get(`${BASE}/me/days/${day}/question
 export const submitRoadmapAnswer = (day, body) => post(`${BASE}/me/days/${day}/answers`, body)
 export const completeRoadmapDay = (day, studiedMinutes) => post(`${BASE}/me/days/${day}/complete`, { studiedMinutes })
 export const submitMiniTest = (answers, studiedMinutes) => post(`${BASE}/me/mini-test/submit`, { answers, studiedMinutes })
+export const getMiniTestResult = () => get(`${BASE}/me/mini-test/result`)

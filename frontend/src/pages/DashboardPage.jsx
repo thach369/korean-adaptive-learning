@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, Flame, Sparkles } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Flame, Map, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { getDashboardSummary, getLearningStats, getTodayPlan } from '../api/dashboardApi'
+import { getSevenDayRoadmap } from '../api/roadmapApi'
 import ErrorMessage from '../components/ErrorMessage'
 import Loading from '../components/Loading'
 import StatCard from '../components/StatCard'
@@ -17,8 +18,8 @@ export default function DashboardPage() {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    Promise.all([getDashboardSummary(), getLearningStats(), getTodayPlan()])
-      .then(([summary, stats, plan]) => setData({ summary, stats, plan }))
+    Promise.all([getDashboardSummary(), getLearningStats(), getTodayPlan(), getSevenDayRoadmap()])
+      .then(([summary, stats, plan, roadmap]) => setData({ summary, stats, plan, roadmap }))
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false))
   }, [])
@@ -26,7 +27,8 @@ export default function DashboardPage() {
   if (loading) return <Loading label="Đang tổng hợp tiến độ của bạn..." />
   if (error) return <ErrorMessage message={error} />
 
-  const { summary, stats, plan } = data
+  const { summary, stats, plan, roadmap } = data
+  const currentRoadmapDay = roadmap.days?.find((day) => day.dayNumber === roadmap.plan?.currentDay)
   return (
     <div className="space-y-7">
       <header className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-ink via-brand-900 to-brand-700 p-6 text-white shadow-lift sm:p-9">
@@ -40,6 +42,25 @@ export default function DashboardPage() {
           <Link to="/practice" className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-white/10 px-5 font-bold text-white ring-1 ring-white/20 hover:bg-white/15"><Flame size={18} className="text-coral" />Luyện tập nhanh</Link>
         </div>
       </header>
+
+      <section className="card overflow-hidden">
+        <div className="grid gap-5 p-5 sm:p-6 lg:grid-cols-[auto_1fr_auto] lg:items-center">
+          <span className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-brand-700"><Map size={26} /></span>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="section-title">Lộ trình TOPIK I trong 7 ngày</h2>
+              {roadmap.plan?.status === 'COMPLETED' && <span className="badge bg-emerald-50 text-emerald-700"><CheckCircle2 size={14} /> Hoàn thành</span>}
+            </div>
+            {roadmap.plan ? <>
+              <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-gradient-to-r from-brand-500 to-violet-500" style={{ width: progressWidth(roadmap.plan.progressPercent) }} /></div>
+              <p className="mt-2 text-sm text-slate-500">Đã hoàn thành {roadmap.plan.completedDays}/{roadmap.plan.totalDays} ngày · {roadmap.plan.totalStudiedMinutes} phút học</p>
+            </> : <p className="mt-2 text-sm text-slate-500">Bắt đầu miễn phí để ôn nghe, đọc và làm Mini Test tổng kết.</p>}
+          </div>
+          <Link className="btn-primary justify-center" to={roadmap.plan?.status === 'COMPLETED' ? '/profile' : currentRoadmapDay ? `/roadmap/days/${currentRoadmapDay.dayNumber}` : '/roadmap'}>
+            {roadmap.plan && roadmap.plan.status !== 'COMPLETED' ? `Tiếp tục ngày ${roadmap.plan.currentDay}` : roadmap.plan ? 'Xem kết quả' : 'Bắt đầu'} <ArrowRight size={18} />
+          </Link>
+        </div>
+      </section>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard label="Mastery" value={percent(summary.averageMasteryScore)} hint={`${summary.totalSkillsTracked || 0} kỹ năng được theo dõi`} />

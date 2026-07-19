@@ -24,13 +24,16 @@ public class RoadmapQuestionService {
     private final MiniTestResultRepository resultRepository;
     private final UserAccountRepository userRepository;
     private final ObjectMapper objectMapper;
+    private final RoadmapAdaptiveIntegrationService adaptiveIntegrationService;
 
     public RoadmapQuestionService(RoadmapService roadmapService, RoadmapQuestionRepository questionRepository,
             RoadmapQuestionAttemptRepository attemptRepository, MiniTestResultRepository resultRepository,
-            UserAccountRepository userRepository, ObjectMapper objectMapper) {
+            UserAccountRepository userRepository, ObjectMapper objectMapper,
+            RoadmapAdaptiveIntegrationService adaptiveIntegrationService) {
         this.roadmapService = roadmapService; this.questionRepository = questionRepository;
         this.attemptRepository = attemptRepository; this.resultRepository = resultRepository;
         this.userRepository = userRepository; this.objectMapper = objectMapper;
+        this.adaptiveIntegrationService = adaptiveIntegrationService;
     }
 
     public List<RoadmapQuestionResponse> getQuestions(Long userId, int dayNumber) {
@@ -65,6 +68,7 @@ public class RoadmapQuestionService {
         boolean correct = sameAnswer(request.selectedAnswer(), question.getCorrectAnswer());
         attemptRepository.save(new RoadmapQuestionAttempt(findUser(userId), roadmapService.requirePlan(userId), question,
                 request.selectedAnswer().trim(), correct));
+        if (!correct) adaptiveIntegrationService.recordWrongAnswer(userId, question, request.selectedAnswer());
         return feedback(question, request.selectedAnswer(), correct);
     }
 
@@ -88,13 +92,22 @@ public class RoadmapQuestionService {
             String selected = answers.get(question.getId());
             boolean correct = sameAnswer(selected, question.getCorrectAnswer());
             attemptRepository.save(new RoadmapQuestionAttempt(user, plan, question, selected.trim(), correct));
+            if (!correct) adaptiveIntegrationService.recordWrongAnswer(userId, question, selected);
             feedback.add(feedback(question, selected, correct));
             if (question.getSection() == RoadmapQuestionSection.LISTENING) { listeningTotal++; if (correct) listeningCorrect++; }
             else { readingTotal++; if (correct) readingCorrect++; }
         }
         MiniTestResult saved = resultRepository.save(new MiniTestResult(user, plan, listeningCorrect, listeningTotal, readingCorrect, readingTotal));
         roadmapService.completeDay(userId, 7, new CompleteRoadmapDayRequest(request.studiedMinutes()));
+        adaptiveIntegrationService.refreshRecommendations(userId);
         return toMiniTestResponse(saved, feedback);
+    }
+
+    public MiniTestResultResponse getMiniTestResult(Long userId) {
+        RoadmapPlan plan = roadmapService.requirePlan(userId);
+        MiniTestResult result = resultRepository.findByRoadmapPlanId(plan.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Bạn chưa hoàn thành Mini Test."));
+        return toMiniTestResponse(result, List.of());
     }
 
     private RoadmapQuestionResponse toQuestionResponse(RoadmapQuestion question) {

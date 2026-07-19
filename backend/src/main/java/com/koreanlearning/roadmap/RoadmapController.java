@@ -35,4 +35,6 @@ public class RoadmapController {
     public RoadmapAnswerFeedback answer(Authentication auth, @PathVariable int dayNumber, @Valid @RequestBody SubmitRoadmapAnswerRequest request) { return questionService.answer(currentUserService.getCurrentUserId(auth), dayNumber, request); }
     @PostMapping("/me/mini-test/submit") @Operation(summary = "Submit the complete Mini Test and receive results")
     public MiniTestResultResponse submitMiniTest(Authentication auth, @Valid @RequestBody SubmitMiniTestRequest request) { return questionService.submitMiniTest(currentUserService.getCurrentUserId(auth), request); }
+    @GetMapping("/me/mini-test/result") @Operation(summary = "Get the learner's latest seven-day Mini Test result")
+    public MiniTestResultResponse miniTestResult(Authentication auth) { return questionService.getMiniTestResult(currentUserService.getCurrentUserId(auth)); }
 }

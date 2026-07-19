@@ -5,5 +5,6 @@ public enum ErrorSourceType {
     WRITING,
     AI_TUTOR,
     REVIEW,
+    ROADMAP,
     MANUAL
 }

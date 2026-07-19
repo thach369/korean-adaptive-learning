@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -30,6 +31,7 @@ class RoadmapQuestionServiceTest {
     @Mock RoadmapQuestionAttemptRepository attemptRepository;
     @Mock MiniTestResultRepository resultRepository;
     @Mock UserAccountRepository userRepository;
+    @Mock RoadmapAdaptiveIntegrationService adaptiveIntegrationService;
     RoadmapQuestionService service;
     RoadmapPlan plan;
     UserAccount user;
@@ -38,7 +40,7 @@ class RoadmapQuestionServiceTest {
     @BeforeEach
     void setUp() {
         service = new RoadmapQuestionService(roadmapService, questionRepository, attemptRepository,
-                resultRepository, userRepository, new ObjectMapper());
+                resultRepository, userRepository, new ObjectMapper(), adaptiveIntegrationService);
         user = new UserAccount("mini@example.com", "hash", "Mini Learner"); user.setId(10L);
         RoadmapTemplate template = new RoadmapTemplate("topik_i_7_day", "7 ngày", "Demo", "TOPIK_I", 7, 20); template.setId(1L);
         plan = new RoadmapPlan(user, template); plan.setId(20L);
@@ -72,6 +74,31 @@ class RoadmapQuestionServiceTest {
         assertThat(result.accuracy()).isEqualTo(70.0);
         assertThat(result.answers()).hasSize(10);
         verify(roadmapService).completeDay(10L, 7, new com.koreanlearning.roadmap.dto.CompleteRoadmapDayRequest(17));
+        verify(adaptiveIntegrationService).refreshRecommendations(10L);
+        verify(adaptiveIntegrationService, org.mockito.Mockito.times(3)).recordWrongAnswer(any(), any(), any());
+    }
+
+    @Test
+    void correctPracticeAnswerDoesNotCreateErrorNotebookEntry() {
+        RoadmapQuestion question = org.mockito.Mockito.mock(RoadmapQuestion.class);
+        RoadmapDayTemplate dayTemplate = org.mockito.Mockito.mock(RoadmapDayTemplate.class);
+        when(roadmapService.getDay(10L, 1)).thenReturn(new RoadmapDayResponse(
+                1L, 1, "Ngày 1", "Demo", "Từ vựng", 20,
+                RoadmapDayStatus.AVAILABLE, 0, null, null, List.of()));
+        when(roadmapService.requirePlan(10L)).thenReturn(plan);
+        when(questionRepository.findByIdAndActiveTrue(1L)).thenReturn(Optional.of(question));
+        when(question.getRoadmapDayTemplate()).thenReturn(dayTemplate);
+        when(dayTemplate.getDayNumber()).thenReturn(1);
+        when(question.getCorrectAnswer()).thenReturn("학교");
+        when(question.getId()).thenReturn(1L);
+        when(question.getSkill()).thenReturn("Từ vựng");
+        when(question.getType()).thenReturn(RoadmapQuestionType.MULTIPLE_CHOICE);
+        when(question.getExplanation()).thenReturn("Giải thích");
+        when(userRepository.findById(10L)).thenReturn(Optional.of(user));
+
+        service.answer(10L, 1, new SubmitRoadmapAnswerRequest(1L, "학교"));
+
+        verify(adaptiveIntegrationService, never()).recordWrongAnswer(any(), any(), any());
     }
 
     @Test
