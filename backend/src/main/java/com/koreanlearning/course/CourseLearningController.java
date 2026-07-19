@@ -57,6 +57,12 @@ public class CourseLearningController {
         return courseLearningService.getRoadmap(currentUserService.getCurrentUserId(authentication));
     }
 
+    @GetMapping("/courses/topik-i/level-1")
+    @Operation(summary = "Get TOPIK I level 1 course structure and current lesson progress")
+    public RoadmapResponse getTopikOneLevelOneCourse(Authentication authentication) {
+        return courseLearningService.getRoadmap(currentUserService.getCurrentUserId(authentication));
+    }
+
     @GetMapping("/lessons/{lessonId}")
     @Operation(summary = "Get an accessible lesson; premium and prerequisite locks are enforced")
     public LessonDetailResponse getLesson(Authentication authentication, @PathVariable Long lessonId) {

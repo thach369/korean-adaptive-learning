@@ -2,6 +2,10 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import ProtectedRoute from './auth/ProtectedRoute'
 import AppLayout from './components/AppLayout'
 import DashboardPage from './pages/DashboardPage'
+import CourseChapterPage from './pages/CourseChapterPage'
+import CourseChaptersPage from './pages/CourseChaptersPage'
+import CourseLevelsPage from './pages/CourseLevelsPage'
+import CoursesPage from './pages/CoursesPage'
 import ErrorNotebookPage from './pages/ErrorNotebookPage'
 import LearningGoalPage from './pages/LearningGoalPage'
 import LessonPage from './pages/LessonPage'
@@ -26,6 +30,10 @@ export default function App() {
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="roadmap" element={<RoadmapPage />} />
+          <Route path="courses" element={<CoursesPage />} />
+          <Route path="courses/topik-i" element={<CourseLevelsPage />} />
+          <Route path="courses/topik-i/level-1" element={<CourseChaptersPage />} />
+          <Route path="courses/topik-i/level-1/chapters/:chapterNumber" element={<CourseChapterPage />} />
           <Route path="practice" element={<PracticeHubPage />} />
           <Route path="pricing" element={<PricingPage />} />
           <Route path="lessons/:lessonId" element={<LessonPage />} />

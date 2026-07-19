@@ -94,7 +94,7 @@ public class CourseLearningService {
             allLessons.addAll(lessons);
             chapterResponses.add(new ChapterRoadmapResponse(
                     chapter.getId(), chapter.getCode(), chapter.getTitle(), chapter.getDescription(),
-                    chapter.getOrderIndex(), lessons
+                    chapter.getOrderIndex(), chapter.getAccessType(), lessons
             ));
         }
 

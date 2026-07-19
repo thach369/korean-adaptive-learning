@@ -178,6 +178,30 @@ class CourseLearningServiceTest {
                 .isEqualTo(LessonRoadmapStatus.LOCKED_PREMIUM);
     }
 
+    @Test
+    void shouldKeepNextFreeLessonLockedUntilPrerequisiteIsCompleted() {
+        Lesson firstLesson = lesson(1L, "lesson_1", LessonAccessType.FREE, 1);
+        Lesson secondLesson = lesson(2L, "lesson_2", LessonAccessType.FREE, 2);
+        secondLesson.setPrerequisiteLesson(firstLesson);
+        mockSelectedLevel();
+        when(courseRepository.findByTopikLevelAndActiveTrue(TopikLevel.TOPIK_1))
+                .thenReturn(Optional.of(course));
+        when(chapterRepository.findByCourseIdAndActiveTrueOrderByOrderIndexAsc(100L))
+                .thenReturn(List.of(chapter));
+        when(lessonRepository.findByChapterIdAndActiveTrueOrderByOrderIndexAsc(200L))
+                .thenReturn(List.of(firstLesson, secondLesson));
+        when(progressRepository.findByUserIdAndLesson_Chapter_Course_Id(10L, 100L))
+                .thenReturn(List.of());
+        when(learningGoalRepository.findByUserIdAndActiveTrue(10L)).thenReturn(Optional.empty());
+
+        RoadmapResponse courseResponse = service.getRoadmap(10L);
+
+        assertThat(courseResponse.chapters().getFirst().lessons().getFirst().status())
+                .isEqualTo(LessonRoadmapStatus.AVAILABLE);
+        assertThat(courseResponse.chapters().getFirst().lessons().get(1).status())
+                .isEqualTo(LessonRoadmapStatus.LOCKED_PREREQUISITE);
+    }
+
     private void mockSelectedLevel() {
         when(preferenceRepository.findByUserId(10L))
                 .thenReturn(Optional.of(new UserLearningPreference(user, TopikLevel.TOPIK_1)));

@@ -1,11 +1,11 @@
-import { BookOpen, CircleUserRound, LayoutDashboard, Map, NotebookPen, Sparkles } from 'lucide-react'
+import { BookOpen, CircleUserRound, GraduationCap, LayoutDashboard, Map, Sparkles } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 
 const menuItems = [
   { to: '/dashboard', label: 'Hôm nay', icon: LayoutDashboard },
   { to: '/roadmap', label: 'Lộ trình', icon: Map },
+  { to: '/courses', label: 'Khóa học', icon: GraduationCap },
   { to: '/practice', label: 'Luyện tập', icon: BookOpen },
-  { to: '/errors', label: 'Sổ lỗi sai', icon: NotebookPen },
   { to: '/profile', label: 'Hồ sơ', icon: CircleUserRound },
 ]
 

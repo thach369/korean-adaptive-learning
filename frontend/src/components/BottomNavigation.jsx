@@ -1,9 +1,9 @@
-import { BookOpen, CircleUserRound, LayoutDashboard, Map, NotebookPen } from 'lucide-react'
+import { BookOpen, CircleUserRound, GraduationCap, LayoutDashboard, Map } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 
 const items = [
-  ['/dashboard', 'Hôm nay', LayoutDashboard], ['/roadmap', 'Lộ trình', Map], ['/practice', 'Luyện tập', BookOpen],
-  ['/errors', 'Sổ lỗi', NotebookPen], ['/profile', 'Hồ sơ', CircleUserRound],
+  ['/dashboard', 'Hôm nay', LayoutDashboard], ['/roadmap', 'Lộ trình', Map], ['/courses', 'Khóa học', GraduationCap],
+  ['/practice', 'Luyện tập', BookOpen], ['/profile', 'Hồ sơ', CircleUserRound],
 ]
 
 export default function BottomNavigation() {
