@@ -69,7 +69,22 @@ Các API dưới đây yêu cầu JWT của tài khoản `STUDENT` hoặc `ADMIN
 | `PUT` | `/api/v1/learning/me/lessons/{lessonId}/progress` | Lưu bước hiện tại và kết quả tạm |
 | `POST` | `/api/v1/learning/me/lessons/{lessonId}/complete` | Hoàn thành bài và lưu kết quả cuối |
 
-Migration `V13__create_topik_course_progress_tables.sql` seed một lộ trình demo gồm một chương và năm bài. Chỉ Bài 1 miễn phí; backend trả `403 Forbidden` khi người học cố mở bài Premium.
+Migration V13 tạo dữ liệu Khóa học ban đầu; migration V14 tách Khóa học khỏi Lộ trình, mở miễn phí toàn bộ năm bài của Chương 1 theo thứ tự prerequisite và thêm metadata Premium cho Chương 2–3.
+
+## API lộ trình ôn tập TOPIK I trong 7 ngày
+
+Tiến độ lộ trình ôn tập được lưu độc lập với `user_lesson_progress` của Khóa học.
+
+| Method | Endpoint | Mục đích |
+|---|---|---|
+| `GET` | `/api/v1/roadmaps/topik-i-7-day` | Xem giới thiệu và tiến độ nếu đã bắt đầu |
+| `POST` | `/api/v1/roadmaps/topik-i-7-day/start` | Bắt đầu lộ trình, thao tác có tính idempotent |
+| `GET` | `/api/v1/roadmaps/me/current` | Xem lộ trình hiện tại |
+| `GET` | `/api/v1/roadmaps/me/days/{dayNumber}` | Mở ngày đã được phép truy cập |
+| `POST` | `/api/v1/roadmaps/me/days/{dayNumber}/start` | Bắt đầu hoặc tiếp tục một ngày |
+| `POST` | `/api/v1/roadmaps/me/days/{dayNumber}/complete` | Hoàn thành ngày và mở khóa ngày kế tiếp |
+
+Migration `V15__create_seven_day_roadmap_tables.sql` tạo một template miễn phí gồm 7 ngày và 9 nhiệm vụ demo. Backend trả `403 Forbidden` nếu truy cập ngày chưa được mở khóa.
 
 Health controller test là web-slice test và không yêu cầu PostgreSQL.
 
