@@ -5,5 +5,7 @@ public enum EvidenceSourceType {
     WRITING,
     AI_TUTOR,
     REVIEW,
-    MANUAL
+    MANUAL,
+    LESSON,
+    ROADMAP
 }

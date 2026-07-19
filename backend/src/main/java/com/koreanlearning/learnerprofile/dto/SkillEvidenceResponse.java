@@ -20,6 +20,7 @@ public record SkillEvidenceResponse(
         Double masteryAfter,
         Double confidenceBefore,
         Double confidenceAfter,
+        Double evidenceWeight,
         LocalDateTime createdAt
 ) {
 }

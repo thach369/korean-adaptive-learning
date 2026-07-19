@@ -21,6 +21,9 @@ import com.koreanlearning.goal.LearningGoalRepository;
 import com.koreanlearning.goal.TopikLevel;
 import com.koreanlearning.lesson.Lesson;
 import com.koreanlearning.lesson.LessonRepository;
+import com.koreanlearning.learnerprofile.CompetencyAssessmentService;
+import com.koreanlearning.learnerprofile.CompetencySkill;
+import com.koreanlearning.learnerprofile.EvidenceSourceType;
 import com.koreanlearning.user.UserAccount;
 import com.koreanlearning.user.UserAccountRepository;
 import java.util.ArrayList;
@@ -45,6 +48,7 @@ public class CourseLearningService {
     private final LessonStepRepository lessonStepRepository;
     private final UserLessonStepProgressRepository stepProgressRepository;
     private final ObjectMapper objectMapper;
+    private final CompetencyAssessmentService competencyAssessmentService;
 
     public CourseLearningService(
             CourseRepository courseRepository,
@@ -56,7 +60,8 @@ public class CourseLearningService {
             LearningGoalRepository learningGoalRepository,
             LessonStepRepository lessonStepRepository,
             UserLessonStepProgressRepository stepProgressRepository,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            CompetencyAssessmentService competencyAssessmentService
     ) {
         this.courseRepository = courseRepository;
         this.chapterRepository = chapterRepository;
@@ -68,6 +73,7 @@ public class CourseLearningService {
         this.lessonStepRepository = lessonStepRepository;
         this.stepProgressRepository = stepProgressRepository;
         this.objectMapper = objectMapper;
+        this.competencyAssessmentService = competencyAssessmentService;
     }
 
     public LearningLevelResponse getSelectedLevel(Long userId) {
@@ -305,8 +311,78 @@ public class CourseLearningService {
         UserLessonStepProgress stepProgress = stepProgressRepository
                 .findByLessonProgressIdAndLessonStepId(progress.getId(), step.getId())
                 .orElseGet(() -> new UserLessonStepProgress(progress, step));
+        boolean alreadyCompleted = Boolean.TRUE.equals(stepProgress.getCompleted());
         stepProgress.saveResponse(responseJson, Boolean.TRUE.equals(request.stepCompleted()), stepCorrect, stepTotal);
         stepProgressRepository.save(stepProgress);
+        if (!alreadyCompleted && Boolean.TRUE.equals(request.stepCompleted())) {
+            recordStepEvidence(progress.getUser().getId(), step, readJson(responseJson));
+        }
+    }
+
+    private void recordStepEvidence(Long userId, LessonStep step, JsonNode response) {
+        if (step.getType() == LessonStepType.SPEAKING_PRACTICE
+                || step.getType() == LessonStepType.INTRO
+                || step.getType() == LessonStepType.VOCABULARY
+                || step.getType() == LessonStepType.SUMMARY) {
+            return;
+        }
+        JsonNode content = readJson(step.getContentJson());
+        if (step.getType() == LessonStepType.GRAMMAR) {
+            JsonNode question = content.path("quickCheck");
+            recordForTags(userId, step.getId(), readJson(step.getSkillTags()),
+                    sameText(response.path("answer").asText(), question.path("correctAnswer").asText()), 1);
+            return;
+        }
+        if (step.getType() == LessonStepType.WRITING) {
+            String text = response.path("text").asText("").trim();
+            boolean correct = text.length() >= content.path("minimumLength").asInt(1)
+                    && containsAll(text, content.path("requiredTokens"))
+                    && containsAny(text, content.path("endingTokens"));
+            recordForTags(userId, step.getId(), readJson(step.getSkillTags()), correct, 1);
+            return;
+        }
+        JsonNode answers = response.path("answers");
+        for (JsonNode question : content.path("questions")) {
+            String selected = answers.path(question.path("id").asText()).asText("").trim();
+            boolean correct = acceptedAnswer(selected, question);
+            JsonNode tags = question.has("skillTags") ? question.path("skillTags") : readJson(step.getSkillTags());
+            recordForTags(userId, step.getId(), tags, correct, 1);
+        }
+    }
+
+    private void recordForTags(Long userId, Long sourceId, JsonNode tags, boolean correct, int difficulty) {
+        for (JsonNode tag : tags) {
+            CompetencySkill.fromTag(tag.path("skill").asText()).ifPresent(skill ->
+                    competencyAssessmentService.recordEvidence(
+                            userId, skill, EvidenceSourceType.LESSON, sourceId, correct,
+                            difficulty, tag.path("weight").asDouble(1.0)
+                    ));
+        }
+    }
+
+    private boolean acceptedAnswer(String selected, JsonNode question) {
+        if (question.has("acceptedAnswers")) {
+            for (JsonNode accepted : question.path("acceptedAnswers")) {
+                if (sameText(selected, accepted.asText())) return true;
+            }
+            return false;
+        }
+        return sameText(selected, question.path("correctAnswer").asText());
+    }
+
+    private boolean containsAll(String text, JsonNode tokens) {
+        for (JsonNode token : tokens) if (!text.contains(token.asText())) return false;
+        return true;
+    }
+
+    private boolean containsAny(String text, JsonNode tokens) {
+        if (!tokens.isArray() || tokens.isEmpty()) return true;
+        for (JsonNode token : tokens) if (text.contains(token.asText())) return true;
+        return false;
+    }
+
+    private boolean sameText(String first, String second) {
+        return first.trim().equalsIgnoreCase(second.trim());
     }
 
     private void validateStepTransition(

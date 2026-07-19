@@ -7,6 +7,9 @@ import com.koreanlearning.common.exception.ResourceNotFoundException;
 import com.koreanlearning.roadmap.dto.*;
 import com.koreanlearning.user.UserAccount;
 import com.koreanlearning.user.UserAccountRepository;
+import com.koreanlearning.learnerprofile.CompetencyAssessmentService;
+import com.koreanlearning.learnerprofile.CompetencySkill;
+import com.koreanlearning.learnerprofile.EvidenceSourceType;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,15 +28,18 @@ public class RoadmapQuestionService {
     private final UserAccountRepository userRepository;
     private final ObjectMapper objectMapper;
     private final RoadmapAdaptiveIntegrationService adaptiveIntegrationService;
+    private final CompetencyAssessmentService competencyAssessmentService;
 
     public RoadmapQuestionService(RoadmapService roadmapService, RoadmapQuestionRepository questionRepository,
             RoadmapQuestionAttemptRepository attemptRepository, MiniTestResultRepository resultRepository,
             UserAccountRepository userRepository, ObjectMapper objectMapper,
-            RoadmapAdaptiveIntegrationService adaptiveIntegrationService) {
+            RoadmapAdaptiveIntegrationService adaptiveIntegrationService,
+            CompetencyAssessmentService competencyAssessmentService) {
         this.roadmapService = roadmapService; this.questionRepository = questionRepository;
         this.attemptRepository = attemptRepository; this.resultRepository = resultRepository;
         this.userRepository = userRepository; this.objectMapper = objectMapper;
         this.adaptiveIntegrationService = adaptiveIntegrationService;
+        this.competencyAssessmentService = competencyAssessmentService;
     }
 
     public List<RoadmapQuestionResponse> getQuestions(Long userId, int dayNumber) {
@@ -68,6 +74,7 @@ public class RoadmapQuestionService {
         boolean correct = sameAnswer(request.selectedAnswer(), question.getCorrectAnswer());
         attemptRepository.save(new RoadmapQuestionAttempt(findUser(userId), roadmapService.requirePlan(userId), question,
                 request.selectedAnswer().trim(), correct));
+        recordCompetencyEvidence(userId, question, correct);
         if (!correct) adaptiveIntegrationService.recordWrongAnswer(userId, question, request.selectedAnswer());
         return feedback(question, request.selectedAnswer(), correct);
     }
@@ -92,6 +99,7 @@ public class RoadmapQuestionService {
             String selected = answers.get(question.getId());
             boolean correct = sameAnswer(selected, question.getCorrectAnswer());
             attemptRepository.save(new RoadmapQuestionAttempt(user, plan, question, selected.trim(), correct));
+            recordCompetencyEvidence(userId, question, correct);
             if (!correct) adaptiveIntegrationService.recordWrongAnswer(userId, question, selected);
             feedback.add(feedback(question, selected, correct));
             if (question.getSection() == RoadmapQuestionSection.LISTENING) { listeningTotal++; if (correct) listeningCorrect++; }
@@ -113,7 +121,28 @@ public class RoadmapQuestionService {
     private RoadmapQuestionResponse toQuestionResponse(RoadmapQuestion question) {
         return new RoadmapQuestionResponse(question.getId(), question.getType(), question.getSection(), question.getSkill(),
                 question.getQuestionText(), question.getContextText(), question.getAudioText(), parseOptions(question.getOptionsJson()),
-                question.getTags() == null || question.getTags().isBlank() ? List.of() : List.of(question.getTags().split(",")), question.getDifficulty());
+                question.getTags() == null || question.getTags().isBlank() ? List.of() : List.of(question.getTags().split(",")),
+                skillTags(question), question.getDifficulty());
+    }
+    private void recordCompetencyEvidence(Long userId, RoadmapQuestion question, boolean correct) {
+        for (SkillTagResponse tag : skillTags(question)) {
+            CompetencySkill.fromTag(tag.skill()).ifPresent(skill -> competencyAssessmentService.recordEvidence(
+                    userId, skill, EvidenceSourceType.ROADMAP, question.getId(), correct,
+                    question.getDifficulty() == null ? 1 : question.getDifficulty(), tag.weight()
+            ));
+        }
+    }
+    private List<SkillTagResponse> skillTags(RoadmapQuestion question) {
+        String json = question.getSkillTags();
+        if (json != null && !json.isBlank()) {
+            try {
+                return objectMapper.readValue(json, new TypeReference<List<SkillTagResponse>>() {});
+            } catch (Exception exception) {
+                throw new BadRequestException("Dữ liệu skillTags của câu hỏi không hợp lệ.");
+            }
+        }
+        String fallback = question.getSection() == RoadmapQuestionSection.LISTENING ? "listening" : "reading";
+        return List.of(new SkillTagResponse(fallback, 1.0));
     }
     private List<String> parseOptions(String json) {
         try { return objectMapper.readValue(json, new TypeReference<>() {}); }

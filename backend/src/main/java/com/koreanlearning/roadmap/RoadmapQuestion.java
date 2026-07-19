@@ -18,6 +18,7 @@ public class RoadmapQuestion {
     @Column(name = "correct_answer", nullable = false, columnDefinition = "TEXT") private String correctAnswer;
     @Column(nullable = false, columnDefinition = "TEXT") private String explanation;
     @Column(length = 255) private String tags;
+    @Column(name = "skill_tags", nullable = false, columnDefinition = "TEXT") private String skillTags;
     @Column(nullable = false) private Integer difficulty;
     @Column(name = "order_index", nullable = false) private Integer orderIndex;
     @Column(nullable = false) private Boolean active;
@@ -30,5 +31,6 @@ public class RoadmapQuestion {
     public String getAudioText() { return audioText; } public String getOptionsJson() { return optionsJson; }
     public String getCorrectAnswer() { return correctAnswer; } public String getExplanation() { return explanation; }
     public String getTags() { return tags; } public Integer getDifficulty() { return difficulty; }
+    public String getSkillTags() { return skillTags; }
     public Integer getOrderIndex() { return orderIndex; }
 }

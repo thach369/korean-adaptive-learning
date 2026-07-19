@@ -15,6 +15,7 @@ import com.koreanlearning.roadmap.dto.SubmitMiniTestRequest;
 import com.koreanlearning.roadmap.dto.SubmitRoadmapAnswerRequest;
 import com.koreanlearning.user.UserAccount;
 import com.koreanlearning.user.UserAccountRepository;
+import com.koreanlearning.learnerprofile.CompetencyAssessmentService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -32,6 +33,7 @@ class RoadmapQuestionServiceTest {
     @Mock MiniTestResultRepository resultRepository;
     @Mock UserAccountRepository userRepository;
     @Mock RoadmapAdaptiveIntegrationService adaptiveIntegrationService;
+    @Mock CompetencyAssessmentService competencyAssessmentService;
     RoadmapQuestionService service;
     RoadmapPlan plan;
     UserAccount user;
@@ -40,7 +42,8 @@ class RoadmapQuestionServiceTest {
     @BeforeEach
     void setUp() {
         service = new RoadmapQuestionService(roadmapService, questionRepository, attemptRepository,
-                resultRepository, userRepository, new ObjectMapper(), adaptiveIntegrationService);
+                resultRepository, userRepository, new ObjectMapper(), adaptiveIntegrationService,
+                competencyAssessmentService);
         user = new UserAccount("mini@example.com", "hash", "Mini Learner"); user.setId(10L);
         RoadmapTemplate template = new RoadmapTemplate("topik_i_7_day", "7 ngày", "Demo", "TOPIK_I", 7, 20); template.setId(1L);
         plan = new RoadmapPlan(user, template); plan.setId(20L);

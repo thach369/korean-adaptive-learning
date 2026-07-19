@@ -67,6 +67,9 @@ public class SkillEvidence {
     @Column(name = "confidence_after", nullable = false)
     private Double confidenceAfter;
 
+    @Column(name = "evidence_weight", nullable = false)
+    private Double evidenceWeight;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -103,6 +106,7 @@ public class SkillEvidence {
         this.masteryAfter = masteryAfter;
         this.confidenceBefore = confidenceBefore;
         this.confidenceAfter = confidenceAfter;
+        this.evidenceWeight = 1.0;
     }
 
     @PrePersist
@@ -113,6 +117,9 @@ public class SkillEvidence {
         }
         if (repeatedError == null) {
             repeatedError = false;
+        }
+        if (evidenceWeight == null) {
+            evidenceWeight = 1.0;
         }
     }
 
@@ -146,6 +153,8 @@ public class SkillEvidence {
     public void setConfidenceBefore(Double confidenceBefore) { this.confidenceBefore = confidenceBefore; }
     public Double getConfidenceAfter() { return confidenceAfter; }
     public void setConfidenceAfter(Double confidenceAfter) { this.confidenceAfter = confidenceAfter; }
+    public Double getEvidenceWeight() { return evidenceWeight; }
+    public void setEvidenceWeight(Double evidenceWeight) { this.evidenceWeight = evidenceWeight; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

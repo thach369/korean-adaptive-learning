@@ -16,6 +16,7 @@ import com.koreanlearning.errornotebook.dto.CreateErrorEntryRequest;
 import com.koreanlearning.errornotebook.dto.ErrorEntryResponse;
 import com.koreanlearning.learnerprofile.EvidenceSourceType;
 import com.koreanlearning.learnerprofile.LearnerProfileService;
+import com.koreanlearning.learnerprofile.CompetencyAssessmentService;
 import com.koreanlearning.learnerprofile.dto.MasteryUpdateRequest;
 import com.koreanlearning.skill.Skill;
 import com.koreanlearning.skill.SkillRepository;
@@ -49,6 +50,9 @@ class WritingCorrectionServiceTest {
     @Mock
     private LearnerProfileService learnerProfileService;
 
+    @Mock
+    private CompetencyAssessmentService competencyAssessmentService;
+
     private WritingCorrectionService service;
 
     @BeforeEach
@@ -58,7 +62,8 @@ class WritingCorrectionServiceTest {
                 new MockWritingCorrectionProviderClient(),
                 skillRepository,
                 errorNotebookService,
-                learnerProfileService
+                learnerProfileService,
+                competencyAssessmentService
         );
     }
 

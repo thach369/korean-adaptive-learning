@@ -9,6 +9,8 @@ import com.koreanlearning.errornotebook.ErrorType;
 import com.koreanlearning.errornotebook.dto.CreateErrorEntryRequest;
 import com.koreanlearning.learnerprofile.EvidenceSourceType;
 import com.koreanlearning.learnerprofile.LearnerProfileService;
+import com.koreanlearning.learnerprofile.CompetencyAssessmentService;
+import com.koreanlearning.learnerprofile.CompetencySkill;
 import com.koreanlearning.learnerprofile.LearnerSkillProfile;
 import com.koreanlearning.learnerprofile.LearnerSkillProfileRepository;
 import com.koreanlearning.learnerprofile.dto.LearnerSkillProfileResponse;
@@ -46,6 +48,7 @@ public class QuizService {
     private final LearnerSkillProfileRepository profileRepository;
     private final LearnerProfileService learnerProfileService;
     private final ErrorNotebookService errorNotebookService;
+    private final CompetencyAssessmentService competencyAssessmentService;
 
     public QuizService(
             QuizSessionRepository sessionRepository,
@@ -54,7 +57,8 @@ public class QuizService {
             QuestionSkillRepository questionSkillRepository,
             LearnerSkillProfileRepository profileRepository,
             LearnerProfileService learnerProfileService,
-            ErrorNotebookService errorNotebookService
+            ErrorNotebookService errorNotebookService,
+            CompetencyAssessmentService competencyAssessmentService
     ) {
         this.sessionRepository = sessionRepository;
         this.itemRepository = itemRepository;
@@ -63,6 +67,7 @@ public class QuizService {
         this.profileRepository = profileRepository;
         this.learnerProfileService = learnerProfileService;
         this.errorNotebookService = errorNotebookService;
+        this.competencyAssessmentService = competencyAssessmentService;
     }
 
     @Transactional
@@ -138,6 +143,12 @@ public class QuizService {
                         false
                 )))
                 .toList();
+        questionSkills.forEach(questionSkill -> CompetencySkill.fromTag(questionSkill.getSkill().getType().name())
+                .ifPresent(competency -> competencyAssessmentService.recordEvidence(
+                        session.getUserId(), competency, EvidenceSourceType.QUIZ, savedItem.getId(), correct,
+                        question.getDifficultyLevel(), Math.min(1.0,
+                                questionSkill.getWeight() == null ? 1.0 : questionSkill.getWeight())
+                )));
 
         if (!correct) {
             questionSkills.forEach(questionSkill -> errorNotebookService.recordError(new CreateErrorEntryRequest(

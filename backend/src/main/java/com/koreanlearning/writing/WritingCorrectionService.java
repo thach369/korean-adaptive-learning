@@ -10,6 +10,8 @@ import com.koreanlearning.errornotebook.dto.CreateErrorEntryRequest;
 import com.koreanlearning.errornotebook.dto.ErrorEntryResponse;
 import com.koreanlearning.learnerprofile.EvidenceSourceType;
 import com.koreanlearning.learnerprofile.LearnerProfileService;
+import com.koreanlearning.learnerprofile.CompetencyAssessmentService;
+import com.koreanlearning.learnerprofile.CompetencySkill;
 import com.koreanlearning.learnerprofile.dto.MasteryUpdateRequest;
 import com.koreanlearning.skill.Skill;
 import com.koreanlearning.skill.SkillRepository;
@@ -29,19 +31,22 @@ public class WritingCorrectionService {
     private final SkillRepository skillRepository;
     private final ErrorNotebookService errorNotebookService;
     private final LearnerProfileService learnerProfileService;
+    private final CompetencyAssessmentService competencyAssessmentService;
 
     public WritingCorrectionService(
             WritingSubmissionRepository submissionRepository,
             WritingCorrectionProviderClient providerClient,
             SkillRepository skillRepository,
             ErrorNotebookService errorNotebookService,
-            LearnerProfileService learnerProfileService
+            LearnerProfileService learnerProfileService,
+            CompetencyAssessmentService competencyAssessmentService
     ) {
         this.submissionRepository = submissionRepository;
         this.providerClient = providerClient;
         this.skillRepository = skillRepository;
         this.errorNotebookService = errorNotebookService;
         this.learnerProfileService = learnerProfileService;
+        this.competencyAssessmentService = competencyAssessmentService;
     }
 
     @Transactional
@@ -61,6 +66,12 @@ public class WritingCorrectionService {
                 result.provider()
         );
         WritingSubmission savedSubmission = submissionRepository.save(submission);
+
+        competencyAssessmentService.recordEvidence(
+                request.userId(), CompetencySkill.WRITING, EvidenceSourceType.WRITING,
+                savedSubmission.getId(), result.errorType() == WritingErrorType.NO_ERROR,
+                2, 0.5
+        );
 
         ErrorEntryResponse errorEntry = null;
         if (result.errorType() != WritingErrorType.NO_ERROR) {

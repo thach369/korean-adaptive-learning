@@ -7,5 +7,6 @@ public enum SkillType {
     LISTENING,
     SPEAKING,
     READING,
-    WRITING
+    WRITING,
+    PRONUNCIATION
 }

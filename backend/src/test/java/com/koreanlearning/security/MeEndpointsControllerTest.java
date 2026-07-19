@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 import com.koreanlearning.config.SecurityConfig;
 import com.koreanlearning.dashboard.DashboardController;
@@ -14,6 +15,7 @@ import com.koreanlearning.errornotebook.ErrorNotebookController;
 import com.koreanlearning.errornotebook.ErrorNotebookService;
 import com.koreanlearning.learnerprofile.LearnerProfileController;
 import com.koreanlearning.learnerprofile.LearnerProfileService;
+import com.koreanlearning.learnerprofile.CompetencyAssessmentService;
 import com.koreanlearning.quiz.QuizController;
 import com.koreanlearning.quiz.QuizService;
 import com.koreanlearning.quiz.dto.CreateQuizSessionRequest;
@@ -24,6 +26,7 @@ import com.koreanlearning.writing.WritingCorrectionController;
 import com.koreanlearning.writing.WritingCorrectionService;
 import com.koreanlearning.writing.dto.WritingCorrectionRequest;
 import java.util.List;
+import com.koreanlearning.learnerprofile.dto.CompetencyProfileResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +55,7 @@ class MeEndpointsControllerTest {
     @MockitoBean private ErrorNotebookService errorNotebookService;
     @MockitoBean private RecommendationService recommendationService;
     @MockitoBean private LearnerProfileService learnerProfileService;
+    @MockitoBean private CompetencyAssessmentService competencyAssessmentService;
     @MockitoBean private WritingCorrectionService writingCorrectionService;
     @MockitoBean private QuizService quizService;
     @MockitoBean private CurrentUserService currentUserService;
@@ -67,6 +71,19 @@ class MeEndpointsControllerTest {
     void shouldReturnUnauthorizedForDashboardMeWithoutToken() throws Exception {
         mockMvc.perform(get("/api/v1/dashboard/me/summary"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithMockUser(username = "student@example.com", roles = "STUDENT")
+    void shouldReturnCurrentUserCompetencies() throws Exception {
+        when(competencyAssessmentService.getProfile(10L))
+                .thenReturn(new CompetencyProfileResponse(List.of(), List.of(), false));
+
+        mockMvc.perform(get("/api/v1/learner-profiles/me/competencies"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.radarAvailable").value(false));
+
+        verify(competencyAssessmentService).getProfile(10L);
     }
 
     @Test

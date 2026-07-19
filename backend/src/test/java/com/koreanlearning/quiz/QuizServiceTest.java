@@ -11,6 +11,7 @@ import com.koreanlearning.common.exception.BadRequestException;
 import com.koreanlearning.errornotebook.ErrorNotebookService;
 import com.koreanlearning.errornotebook.dto.CreateErrorEntryRequest;
 import com.koreanlearning.learnerprofile.LearnerProfileService;
+import com.koreanlearning.learnerprofile.CompetencyAssessmentService;
 import com.koreanlearning.learnerprofile.LearnerSkillProfile;
 import com.koreanlearning.learnerprofile.LearnerSkillProfileRepository;
 import com.koreanlearning.learnerprofile.dto.LearnerSkillProfileResponse;
@@ -63,6 +64,9 @@ class QuizServiceTest {
     @Mock
     private ErrorNotebookService errorNotebookService;
 
+    @Mock
+    private CompetencyAssessmentService competencyAssessmentService;
+
     private QuizService quizService;
 
     @BeforeEach
@@ -74,7 +78,8 @@ class QuizServiceTest {
                 questionSkillRepository,
                 profileRepository,
                 learnerProfileService,
-                errorNotebookService
+                errorNotebookService,
+                competencyAssessmentService
         );
     }
 

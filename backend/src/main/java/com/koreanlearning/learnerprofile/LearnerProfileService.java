@@ -54,6 +54,11 @@ public class LearnerProfileService {
 
     @Transactional
     public LearnerSkillProfileResponse updateMastery(MasteryUpdateRequest request) {
+        return updateMastery(request, 1.0);
+    }
+
+    @Transactional
+    public LearnerSkillProfileResponse updateMastery(MasteryUpdateRequest request, double evidenceWeight) {
         LearnerSkillProfile profile = getOrCreateProfile(request.userId(), request.skillId());
         Skill skill = profile.getSkill();
 
@@ -99,6 +104,7 @@ public class LearnerProfileService {
                 confidenceBefore,
                 confidenceAfter
         );
+        evidence.setEvidenceWeight(evidenceWeight);
         evidenceRepository.save(evidence);
 
         return toProfileResponse(savedProfile);
@@ -186,6 +192,7 @@ public class LearnerProfileService {
                 evidence.getMasteryAfter(),
                 evidence.getConfidenceBefore(),
                 evidence.getConfidenceAfter(),
+                evidence.getEvidenceWeight(),
                 evidence.getCreatedAt()
         );
     }

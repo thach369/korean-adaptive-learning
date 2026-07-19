@@ -20,6 +20,7 @@ import com.koreanlearning.goal.LearningGoalRepository;
 import com.koreanlearning.goal.TopikLevel;
 import com.koreanlearning.lesson.Lesson;
 import com.koreanlearning.lesson.LessonRepository;
+import com.koreanlearning.learnerprofile.CompetencyAssessmentService;
 import com.koreanlearning.user.UserAccount;
 import com.koreanlearning.user.UserAccountRepository;
 import java.util.List;
@@ -42,6 +43,7 @@ class CourseLearningServiceTest {
     @Mock private LearningGoalRepository learningGoalRepository;
     @Mock private LessonStepRepository lessonStepRepository;
     @Mock private UserLessonStepProgressRepository stepProgressRepository;
+    @Mock private CompetencyAssessmentService competencyAssessmentService;
 
     private CourseLearningService service;
     private UserAccount user;
@@ -60,7 +62,8 @@ class CourseLearningServiceTest {
                 learningGoalRepository,
                 lessonStepRepository,
                 stepProgressRepository,
-                new ObjectMapper()
+                new ObjectMapper(),
+                competencyAssessmentService
         );
         user = new UserAccount("learner@example.com", "hash", "Learner");
         user.setId(10L);

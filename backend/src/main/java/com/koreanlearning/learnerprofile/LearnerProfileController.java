@@ -3,6 +3,7 @@ package com.koreanlearning.learnerprofile;
 import com.koreanlearning.learnerprofile.dto.LearnerSkillProfileResponse;
 import com.koreanlearning.learnerprofile.dto.MasteryUpdateRequest;
 import com.koreanlearning.learnerprofile.dto.SkillEvidenceResponse;
+import com.koreanlearning.learnerprofile.dto.CompetencyProfileResponse;
 import com.koreanlearning.security.CurrentUserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,13 +24,22 @@ public class LearnerProfileController {
 
     private final LearnerProfileService learnerProfileService;
     private final CurrentUserService currentUserService;
+    private final CompetencyAssessmentService competencyAssessmentService;
 
     public LearnerProfileController(
             LearnerProfileService learnerProfileService,
-            CurrentUserService currentUserService
+            CurrentUserService currentUserService,
+            CompetencyAssessmentService competencyAssessmentService
     ) {
         this.learnerProfileService = learnerProfileService;
         this.currentUserService = currentUserService;
+        this.competencyAssessmentService = competencyAssessmentService;
+    }
+
+    @GetMapping("/me/competencies")
+    @Operation(summary = "Get the current user's aggregated competency profile")
+    CompetencyProfileResponse getMyCompetencies(Authentication authentication) {
+        return competencyAssessmentService.getProfile(currentUserService.getCurrentUserId(authentication));
     }
 
     @GetMapping("/me")
