@@ -65,7 +65,8 @@ public class SecurityConfig {
                                 "/api/v1/reviews/**",
                                 "/api/v1/writing/**",
                                 "/api/v1/dashboard/**",
-                                "/api/v1/learner-profiles/**"
+                                "/api/v1/learner-profiles/**",
+                                "/api/v1/learning/**"
                         ).hasAnyRole("STUDENT", "ADMIN")
                         .anyRequest().authenticated()
                 )

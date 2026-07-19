@@ -53,6 +53,14 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.UNAUTHORIZED, "Email hoặc mật khẩu không đúng.", request, null);
     }
 
+    @ExceptionHandler(ForbiddenException.class)
+    ResponseEntity<ApiErrorResponse> handleForbidden(
+            ForbiddenException exception,
+            HttpServletRequest request
+    ) {
+        return build(HttpStatus.FORBIDDEN, exception.getMessage(), request, null);
+    }
+
     private ResponseEntity<ApiErrorResponse> build(
             HttpStatus status,
             String message,

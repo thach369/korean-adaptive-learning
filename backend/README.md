@@ -55,6 +55,22 @@ Backend cần kết nối được PostgreSQL khi khởi động vì JPA và Fly
 mvn test
 ```
 
+## API lộ trình TOPIK MVP
+
+Các API dưới đây yêu cầu JWT của tài khoản `STUDENT` hoặc `ADMIN`:
+
+| Method | Endpoint | Mục đích |
+|---|---|---|
+| `GET` | `/api/v1/learning/me/level` | Kiểm tra người học đã chọn trình độ chưa |
+| `PUT` | `/api/v1/learning/me/level` | Chọn trình độ; MVP chỉ kích hoạt `TOPIK_1` |
+| `GET` | `/api/v1/learning/me/roadmap` | Lấy khóa học, chương, trạng thái bài và tiến độ |
+| `GET` | `/api/v1/learning/me/lessons/{lessonId}` | Lấy bài được phép truy cập |
+| `POST` | `/api/v1/learning/me/lessons/{lessonId}/start` | Bắt đầu hoặc tiếp tục bài |
+| `PUT` | `/api/v1/learning/me/lessons/{lessonId}/progress` | Lưu bước hiện tại và kết quả tạm |
+| `POST` | `/api/v1/learning/me/lessons/{lessonId}/complete` | Hoàn thành bài và lưu kết quả cuối |
+
+Migration `V13__create_topik_course_progress_tables.sql` seed một lộ trình demo gồm một chương và năm bài. Chỉ Bài 1 miễn phí; backend trả `403 Forbidden` khi người học cố mở bài Premium.
+
 Health controller test là web-slice test và không yêu cầu PostgreSQL.
 
 ## Endpoint hiện có

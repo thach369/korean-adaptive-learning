@@ -1,10 +1,18 @@
 package com.koreanlearning.lesson;
 
+import com.koreanlearning.course.Chapter;
+import com.koreanlearning.course.LessonAccessType;
+import com.koreanlearning.course.LessonKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -35,6 +43,25 @@ public class Lesson {
 
     @Column(name = "order_index")
     private Integer orderIndex;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "chapter_id")
+    private Chapter chapter;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "prerequisite_lesson_id")
+    private Lesson prerequisiteLesson;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "access_type", nullable = false, length = 20)
+    private LessonAccessType accessType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "lesson_kind", nullable = false, length = 20)
+    private LessonKind lessonKind;
+
+    @Column(name = "estimated_minutes", nullable = false)
+    private Integer estimatedMinutes;
 
     @Column(nullable = false)
     private Boolean active;
@@ -74,6 +101,9 @@ public class Lesson {
         if (active == null) {
             active = true;
         }
+        if (accessType == null) accessType = LessonAccessType.FREE;
+        if (lessonKind == null) lessonKind = LessonKind.LESSON;
+        if (estimatedMinutes == null) estimatedMinutes = 10;
     }
 
     @PreUpdate
@@ -95,6 +125,16 @@ public class Lesson {
     public void setLevel(String level) { this.level = level; }
     public Integer getOrderIndex() { return orderIndex; }
     public void setOrderIndex(Integer orderIndex) { this.orderIndex = orderIndex; }
+    public Chapter getChapter() { return chapter; }
+    public void setChapter(Chapter chapter) { this.chapter = chapter; }
+    public Lesson getPrerequisiteLesson() { return prerequisiteLesson; }
+    public void setPrerequisiteLesson(Lesson prerequisiteLesson) { this.prerequisiteLesson = prerequisiteLesson; }
+    public LessonAccessType getAccessType() { return accessType; }
+    public void setAccessType(LessonAccessType accessType) { this.accessType = accessType; }
+    public LessonKind getLessonKind() { return lessonKind; }
+    public void setLessonKind(LessonKind lessonKind) { this.lessonKind = lessonKind; }
+    public Integer getEstimatedMinutes() { return estimatedMinutes; }
+    public void setEstimatedMinutes(Integer estimatedMinutes) { this.estimatedMinutes = estimatedMinutes; }
     public Boolean getActive() { return active; }
     public void setActive(Boolean active) { this.active = active; }
     public Instant getCreatedAt() { return createdAt; }
