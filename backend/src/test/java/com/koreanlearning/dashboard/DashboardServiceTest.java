@@ -137,6 +137,21 @@ class DashboardServiceTest {
     }
 
     @Test
+    void shouldReturnUserFriendlyMessageWhenTodayPlanIsEmpty() {
+        when(recommendationRepository.findByUserIdAndStatusOrderByPriorityScoreDesc(
+                10L,
+                RecommendationStatus.PENDING
+        )).thenReturn(List.of());
+
+        TodayPlanResponse response = dashboardService.getTodayPlan(10L);
+
+        assertThat(response.items()).isEmpty();
+        assertThat(response.message())
+                .isEqualTo("Bạn chưa có kế hoạch hôm nay. Hãy tạo kế hoạch dựa trên thời gian học của bạn.")
+                .doesNotContain("POST", "/api/");
+    }
+
+    @Test
     void shouldCalculateLearningStatsAccuracyRate() {
         when(profileRepository.findByUserId(10L)).thenReturn(List.of(
                 profile(10L, skill(1L, "skill_a"), 50.0, 20.0, 4, 3),

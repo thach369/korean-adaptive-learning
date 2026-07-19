@@ -28,7 +28,7 @@ public class DashboardService {
 
     private static final int SUMMARY_LIMIT = 5;
     private static final String EMPTY_PLAN_MESSAGE =
-            "Chưa có đề xuất. Hãy gọi POST /api/v1/recommendations/daily-plan để tạo kế hoạch hôm nay.";
+            "Bạn chưa có kế hoạch hôm nay. Hãy tạo kế hoạch dựa trên thời gian học của bạn.";
     private static final String AVAILABLE_PLAN_MESSAGE = "Kế hoạch học hôm nay đã sẵn sàng.";
 
     private final LearnerSkillProfileRepository profileRepository;

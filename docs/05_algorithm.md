@@ -4,7 +4,9 @@
 
 Thuật toán MVP cần minh bạch, dễ giải thích và có kết quả xác định để phục vụ kiểm thử. Đây chưa phải mô hình machine learning hoàn chỉnh. Các công thức là baseline có phiên bản (`algorithmVersion`) và có thể điều chỉnh sau khi thu thập dữ liệu.
 
-Mọi score được chuẩn hóa trong `[0, 1]`.
+Mọi score trong công thức đặc tả được chuẩn hóa trong `[0, 1]`.
+
+> **Quy ước của backend MVP hiện tại:** các trường score thuộc Learner Profile, Dashboard, Smart Review và Recommendation được lưu và trả qua API theo thang `[0, 100]` (`api_score = normalized_score * 100`). Frontend hiển thị trực tiếp các giá trị này dưới dạng phần trăm và không nhân thêm `100`. Riêng `WritingCorrection.confidence` vẫn theo thang `[0, 1]` vì đây là độ tin cậy do AI/mock provider trả về. Khi hiện thực các công thức trong tài liệu này, backend phải chuyển score API về `[0, 1]` hoặc dùng công thức tương đương trên thang `[0, 100]`.
 
 ## 2. Dữ liệu đầu vào
 

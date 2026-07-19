@@ -1,0 +1,86 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { getDashboardSummary, getLearningStats, getTodayPlan } from '../api/dashboardApi'
+import ErrorMessage from '../components/ErrorMessage'
+import Loading from '../components/Loading'
+import StatCard from '../components/StatCard'
+
+const percent = (value) => `${Math.round(value || 0)}%`
+const progressWidth = (value) => `${Math.min(100, Math.max(0, value || 0))}%`
+
+export default function DashboardPage() {
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    Promise.all([getDashboardSummary(), getLearningStats(), getTodayPlan()])
+      .then(([summary, stats, plan]) => setData({ summary, stats, plan }))
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false))
+  }, [])
+
+  if (loading) return <Loading label="Đang tổng hợp tiến độ của bạn..." />
+  if (error) return <ErrorMessage message={error} />
+
+  const { summary, stats, plan } = data
+  return (
+    <div className="space-y-7">
+      <header>
+        <p className="text-sm font-semibold text-brand-700">오늘도 화이팅!</p>
+        <h1 className="page-title">Tổng quan học tập</h1>
+        <p className="page-subtitle">Theo dõi năng lực, lỗi cần ôn và kế hoạch phù hợp nhất hôm nay.</p>
+      </header>
+
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <StatCard label="Mastery" value={percent(summary.averageMasteryScore)} hint={`${summary.totalSkillsTracked || 0} kỹ năng được theo dõi`} />
+        <StatCard label="Confidence" value={percent(summary.averageConfidenceScore)} hint="Độ tin cậy hồ sơ" tone="blue" />
+        <StatCard label="Độ chính xác" value={percent(stats.accuracyRate)} hint={`${stats.totalCorrect || 0}/${stats.totalAttempts || 0} lượt đúng`} tone="violet" />
+        <StatCard label="Cần xử lý" value={summary.pendingErrorCount || 0} hint={`${summary.highSeverityErrorCount || 0} lỗi mức cao`} tone="amber" />
+        <StatCard label="Đề xuất" value={summary.pendingRecommendationCount || 0} hint="Hoạt động đang chờ" tone="blue" />
+      </section>
+
+      <section className="grid gap-6 xl:grid-cols-[1.25fr_0.75fr]">
+        <div className="card p-5 sm:p-6">
+          <div className="mb-5 flex items-center justify-between">
+            <div><h2 className="section-title">Kỹ năng cần ưu tiên</h2><p className="text-sm text-slate-500">Mastery thấp nhất hiện tại</p></div>
+            <Link className="text-sm font-semibold text-brand-700" to="/reviews">Ôn ngay →</Link>
+          </div>
+          {summary.weakestSkills?.length ? (
+            <div className="space-y-4">
+              {summary.weakestSkills.map((skill) => (
+                <div key={skill.skillId}>
+                  <div className="mb-1.5 flex justify-between text-sm"><span className="font-semibold">{skill.skillNameVi || skill.skillCode}</span><span>{percent(skill.masteryScore)}</span></div>
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-brand-500" style={{ width: progressWidth(skill.masteryScore) }} /></div>
+                </div>
+              ))}
+            </div>
+          ) : <div className="empty-state">Làm quiz để hệ thống bắt đầu đánh giá kỹ năng.</div>}
+        </div>
+
+        <div className="card p-5 sm:p-6">
+          <h2 className="section-title">Kế hoạch hôm nay</h2>
+          <p className="mb-4 text-sm text-slate-500">{plan.message || 'Các hoạt động được ưu tiên cho bạn'}</p>
+          {plan.items?.length ? <div className="space-y-3">{plan.items.map((item) => (
+            <div className="rounded-xl border border-slate-100 bg-slate-50 p-3" key={item.recommendationId}>
+              <div className="flex items-start justify-between gap-3"><span className="badge">{item.type}</span><span className="text-xs font-bold text-brand-700">{percent(item.priorityScore)}</span></div>
+              <p className="mt-2 text-sm leading-6 text-slate-700">{item.reasonText}</p>
+            </div>
+          ))}</div> : <div className="empty-state">Chưa có kế hoạch. Hãy tạo đề xuất mới.</div>}
+          <Link className="btn-secondary mt-4 w-full" to="/recommendations">Xem đề xuất</Link>
+        </div>
+      </section>
+
+      <section className="card p-5 sm:p-6">
+        <div className="mb-5 flex items-center justify-between"><div><h2 className="section-title">Lỗi gần đây</h2><p className="text-sm text-slate-500">Các điểm cần chú ý trong lần học tiếp theo</p></div><Link className="text-sm font-semibold text-brand-700" to="/errors">Xem tất cả →</Link></div>
+        {summary.recentErrors?.length ? <div className="grid gap-3 md:grid-cols-2">{summary.recentErrors.map((item) => (
+          <article className="rounded-xl border border-slate-200 p-4" key={item.errorId}>
+            <div className="flex flex-wrap gap-2"><span className="badge">{item.errorType}</span><span className="badge">Lặp {item.repeatedCount} lần</span></div>
+            <p className="mt-3 text-sm"><span className="text-rose-600 line-through">{item.originalText}</span><span className="mx-2">→</span><span className="font-semibold text-emerald-700">{item.correctedText}</span></p>
+            <p className="mt-2 text-sm leading-6 text-slate-500">{item.explanationVi}</p>
+          </article>
+        ))}</div> : <div className="empty-state">Chưa có lỗi nào được ghi nhận.</div>}
+      </section>
+    </div>
+  )
+}
