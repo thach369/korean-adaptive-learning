@@ -194,6 +194,41 @@ class RecommendationServiceTest {
         assertThat(recommendation.targetType()).isEqualTo(RecommendationTargetType.ERROR_ENTRY);
         assertThat(recommendation.targetId()).isEqualTo(700L);
         assertThat(recommendation.priorityScore()).isGreaterThan(70.0);
+        assertThat(recommendation.actionLabel()).isEqualTo("Luyện lỗi này");
+        assertThat(recommendation.actionPath()).isEqualTo("/reviews?recommendationId=" + recommendation.id());
+    }
+
+    @Test
+    void shouldNotRecommendStrongSkillPracticedToday() {
+        Skill skill = skill(4L, "competency_reading", "Đọc", SkillType.READING);
+        when(learnerSkillProfileRepository.findByUserId(10L))
+                .thenReturn(List.of(profile(10L, skill, 85.0, LocalDateTime.now())));
+        when(errorEntryRepository.findByUserIdAndStatusOrderByLastOccurredAtDesc(10L, ErrorStatus.NEED_REVIEW))
+                .thenReturn(List.of());
+
+        DailyPlanResponse response = recommendationService.generateDailyPlan(
+                new GenerateRecommendationRequest(10L, 30, 5)
+        );
+
+        assertThat(response.recommendations()).isEmpty();
+    }
+
+    @Test
+    void listeningRecommendationOpensRoadmapInsteadOfEmptySmartReview() {
+        Skill skill = skill(4L, "competency_listening", "Nghe", SkillType.LISTENING);
+        when(learnerSkillProfileRepository.findByUserId(10L))
+                .thenReturn(List.of(profile(10L, skill, 35.0, LocalDateTime.now().minusDays(2))));
+        when(errorEntryRepository.findByUserIdAndStatusOrderByLastOccurredAtDesc(10L, ErrorStatus.NEED_REVIEW))
+                .thenReturn(List.of());
+        when(skillPrerequisiteRepository.existsByPrerequisiteSkillId(4L)).thenReturn(false);
+        mockSaveWithIds();
+
+        RecommendationResponse recommendation = recommendationService.generateDailyPlan(
+                new GenerateRecommendationRequest(10L, 30, 5)
+        ).recommendations().getFirst();
+
+        assertThat(recommendation.actionPath()).isEqualTo("/roadmap");
+        assertThat(recommendation.actionLabel()).isEqualTo("Mở lộ trình");
     }
 
     @Test

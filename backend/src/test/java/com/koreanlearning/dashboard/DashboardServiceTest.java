@@ -64,8 +64,8 @@ class DashboardServiceTest {
         DashboardSummaryResponse response = dashboardService.getDashboardSummary(10L);
 
         assertThat(response.totalSkillsTracked()).isZero();
-        assertThat(response.averageMasteryScore()).isZero();
-        assertThat(response.averageConfidenceScore()).isZero();
+        assertThat(response.averageMasteryScore()).isNull();
+        assertThat(response.averageConfidenceScore()).isNull();
         assertThat(response.weakestSkills()).isEmpty();
         assertThat(response.strongestSkills()).isEmpty();
         assertThat(response.recentErrors()).isEmpty();

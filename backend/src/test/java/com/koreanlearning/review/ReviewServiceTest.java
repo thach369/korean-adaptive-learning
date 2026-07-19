@@ -16,6 +16,8 @@ import com.koreanlearning.errornotebook.ErrorStatus;
 import com.koreanlearning.errornotebook.ErrorType;
 import com.koreanlearning.learnerprofile.EvidenceSourceType;
 import com.koreanlearning.learnerprofile.LearnerProfileService;
+import com.koreanlearning.learnerprofile.CompetencyAssessmentService;
+import com.koreanlearning.learnerprofile.CompetencySkill;
 import com.koreanlearning.learnerprofile.LearnerSkillProfile;
 import com.koreanlearning.learnerprofile.LearnerSkillProfileRepository;
 import com.koreanlearning.learnerprofile.dto.LearnerSkillProfileResponse;
@@ -57,6 +59,7 @@ class ReviewServiceTest {
     @Mock private QuestionSkillRepository questionSkillRepository;
     @Mock private LearnerProfileService learnerProfileService;
     @Mock private ErrorNotebookService errorNotebookService;
+    @Mock private CompetencyAssessmentService competencyAssessmentService;
 
     private ReviewService reviewService;
     private List<ReviewItem> savedItems;
@@ -71,7 +74,8 @@ class ReviewServiceTest {
                 recommendationRepository,
                 questionSkillRepository,
                 learnerProfileService,
-                errorNotebookService
+                errorNotebookService,
+                competencyAssessmentService
         );
         savedItems = new ArrayList<>();
     }
@@ -116,6 +120,48 @@ class ReviewServiceTest {
         assertThat(savedItems).hasSize(1);
         assertThat(savedItems.getFirst().getQuestion().getId()).isEqualTo(11L);
         assertThat(savedItems.getFirst().getSkill().getId()).isEqualTo(1L);
+    }
+
+    @Test
+    void shouldFindQuestionByTypeForAggregatedCompetencySkill() {
+        Skill competency = skill(50L, "competency_grammar");
+        Skill specificGrammar = skill(1L, "particle_e_eseo");
+        Question question = question(11L, "학교에서 공부해요");
+        prepareMixedStart(List.of(), List.of(profile(competency, 30.0)));
+        when(questionSkillRepository.findAllBySkillIdOrderByIdAsc(50L)).thenReturn(List.of());
+        when(questionSkillRepository.findAll())
+                .thenReturn(List.of(new QuestionSkill(question, specificGrammar, 1.0, true)));
+
+        ReviewSessionResponse response = reviewService.startReview(10L, new StartReviewRequest(ReviewType.MIXED, 5));
+
+        assertThat(response.totalItems()).isEqualTo(1);
+        assertThat(savedItems.getFirst().getQuestion().getId()).isEqualTo(11L);
+    }
+
+    @Test
+    void shouldStartFocusedReviewForSelectedError() {
+        ErrorEntry selectedError = error(2L, null, 3, ErrorSeverity.HIGH);
+        when(sessionRepository.findByUserIdAndStatus(10L, ReviewSessionStatus.IN_PROGRESS)).thenReturn(List.of());
+        when(errorEntryRepository.findById(2L)).thenReturn(Optional.of(selectedError));
+        when(sessionRepository.save(any(ReviewSession.class))).thenAnswer(invocation -> {
+            ReviewSession session = invocation.getArgument(0);
+            session.setId(100L);
+            return session;
+        });
+        when(itemRepository.save(any(ReviewItem.class))).thenAnswer(invocation -> {
+            ReviewItem item = invocation.getArgument(0);
+            item.setId(200L);
+            savedItems.add(item);
+            return item;
+        });
+        when(itemRepository.findBySessionId(100L)).thenAnswer(invocation -> List.copyOf(savedItems));
+
+        ReviewSessionResponse response = reviewService.startReview(
+                10L, new StartReviewRequest(ReviewType.ERROR_REVIEW, 5, null, 2L)
+        );
+
+        assertThat(response.items()).hasSize(1);
+        assertThat(response.items().getFirst().errorEntryId()).isEqualTo(2L);
     }
 
     @Test
@@ -176,6 +222,21 @@ class ReviewServiceTest {
         assertThat(captor.getValue().sourceId()).isEqualTo(200L);
         assertThat(captor.getValue().isCorrect()).isTrue();
         assertThat(response.updatedMasteryScore()).isEqualTo(62.0);
+        verify(competencyAssessmentService).recordEvidence(
+                10L, CompetencySkill.GRAMMAR, EvidenceSourceType.REVIEW, 200L, true, 2, 1.0
+        );
+    }
+
+    @Test
+    void shouldSendReviewOutcomeToErrorNotebook() {
+        ReviewItem item = reviewItem(null, null, "correct");
+        item.setErrorEntryId(50L);
+        prepareSubmit(item);
+        when(sessionRepository.save(any(ReviewSession.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        reviewService.submitAnswer(10L, 100L, 200L, new SubmitReviewAnswerRequest("correct", 5));
+
+        verify(errorNotebookService).recordReviewOutcome(50L, true);
     }
 
     @Test
@@ -197,6 +258,7 @@ class ReviewServiceTest {
         ReviewSession session = session(100L, 10L);
         when(sessionRepository.findById(100L)).thenReturn(Optional.of(session));
         when(itemRepository.countBySessionId(100L)).thenReturn(5L);
+        when(itemRepository.countBySessionIdAndAnsweredAtIsNotNull(100L)).thenReturn(5L);
         when(itemRepository.countBySessionIdAndCorrectTrue(100L)).thenReturn(3L);
         when(sessionRepository.save(session)).thenReturn(session);
         when(itemRepository.findBySessionId(100L)).thenReturn(List.of());

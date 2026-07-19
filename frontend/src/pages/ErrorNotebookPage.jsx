@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { getErrors } from '../api/errorApi'
 import ErrorMessage from '../components/ErrorMessage'
 import Loading from '../components/Loading'
+import { ArrowRight, CheckCircle2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { errorReviewProgress } from '../adaptive/adaptivePresentation'
 
 const filters = [['ALL', 'Tất cả'], ['NEED_REVIEW', 'Cần ôn'], ['PRACTICING', 'Đang luyện'], ['RESOLVED', 'Đã xử lý'], ['IGNORED', 'Bỏ qua']]
 
@@ -26,6 +29,7 @@ function ErrorCard({ item }) {
     <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex gap-2"><span className="badge">{item.errorType}</span><span className={`badge ${severity[item.severity] || ''}`}>{item.severity}</span></div><span className="text-xs font-semibold text-slate-400">Lặp {item.repeatedCount} lần</span></div>
     <p className="mt-4 text-sm text-rose-600 line-through">{item.originalText}</p><p className="mt-1 font-semibold text-emerald-700">{item.correctedText}</p>
     <p className="mt-3 text-sm leading-6 text-slate-600">{item.explanationVi}</p>
-    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3"><div><span className="block text-xs font-semibold text-brand-700">{item.skillNameVi || item.skillCode}</span>{item.lastOccurredAt && <time className="mt-1 block text-xs text-slate-400">Gần nhất: {new Date(item.lastOccurredAt).toLocaleString('vi-VN')}</time>}</div><span className="badge">{item.status}</span></div>
+    <div className="mt-4 rounded-2xl bg-slate-50 p-3"><div className="flex items-center justify-between gap-3 text-xs"><span className="font-bold text-slate-600">Tiến độ xử lý</span><span className="font-black text-brand-700">{item.successfulReviewCount || 0}/{item.requiredSuccessfulReviews || 2} lượt đúng</span></div><div className="mt-2 progress-track"><div className="progress-fill" style={{ width: `${errorReviewProgress(item)}%` }} /></div></div>
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3"><div><span className="block text-xs font-semibold text-brand-700">{item.skillNameVi || item.skillCode}</span>{item.lastOccurredAt && <time className="mt-1 block text-xs text-slate-400">Gần nhất: {new Date(item.lastOccurredAt).toLocaleString('vi-VN')}</time>}</div>{item.status === 'RESOLVED' ? <span className="badge bg-emerald-50 text-emerald-700"><CheckCircle2 size={14}/>Đã xử lý</span> : <Link className="btn-secondary" to={`/reviews?errorEntryId=${item.id}`}>Luyện lỗi này <ArrowRight size={16}/></Link>}</div>
   </article>
 }

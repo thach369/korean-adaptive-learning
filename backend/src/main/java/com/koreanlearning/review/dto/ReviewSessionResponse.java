@@ -14,6 +14,7 @@ public record ReviewSessionResponse(
         Integer correctItems,
         LocalDateTime startedAt,
         LocalDateTime completedAt,
+        Long recommendationId,
         List<ReviewItemResponse> items
 ) {
 }

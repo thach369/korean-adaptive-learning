@@ -118,6 +118,45 @@ class ErrorNotebookServiceTest {
     }
 
     @Test
+    void firstCorrectReviewKeepsErrorPracticing() {
+        ErrorEntry existingError = error(100L, 10L, skill(4L, "particle_e_eseo"), ErrorType.UNKNOWN, 2, ErrorSeverity.MEDIUM);
+        when(errorEntryRepository.findById(100L)).thenReturn(Optional.of(existingError));
+        when(errorEntryRepository.save(any(ErrorEntry.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ErrorEntryResponse response = errorNotebookService.recordReviewOutcome(100L, true);
+
+        assertThat(response.successfulReviewCount()).isEqualTo(1);
+        assertThat(response.requiredSuccessfulReviews()).isEqualTo(2);
+        assertThat(response.status()).isEqualTo(ErrorStatus.PRACTICING);
+    }
+
+    @Test
+    void secondCorrectReviewResolvesError() {
+        ErrorEntry existingError = error(100L, 10L, skill(4L, "particle_e_eseo"), ErrorType.UNKNOWN, 2, ErrorSeverity.HIGH);
+        existingError.setSuccessfulReviewCount(1);
+        when(errorEntryRepository.findById(100L)).thenReturn(Optional.of(existingError));
+        when(errorEntryRepository.save(any(ErrorEntry.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ErrorEntryResponse response = errorNotebookService.recordReviewOutcome(100L, true);
+
+        assertThat(response.successfulReviewCount()).isEqualTo(2);
+        assertThat(response.status()).isEqualTo(ErrorStatus.RESOLVED);
+    }
+
+    @Test
+    void wrongReviewAnswerResetsSuccessfulReviewProgress() {
+        ErrorEntry existingError = error(100L, 10L, skill(4L, "particle_e_eseo"), ErrorType.UNKNOWN, 2, ErrorSeverity.HIGH);
+        existingError.setSuccessfulReviewCount(1);
+        when(errorEntryRepository.findById(100L)).thenReturn(Optional.of(existingError));
+        when(errorEntryRepository.save(any(ErrorEntry.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ErrorEntryResponse response = errorNotebookService.recordReviewOutcome(100L, false);
+
+        assertThat(response.successfulReviewCount()).isZero();
+        assertThat(response.status()).isEqualTo(ErrorStatus.PRACTICING);
+    }
+
+    @Test
     void shouldRejectRecordErrorWhenSkillDoesNotExist() {
         when(skillRepository.findById(999L)).thenReturn(Optional.empty());
 

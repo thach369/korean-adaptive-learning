@@ -64,12 +64,11 @@ public class RecommendationService {
 
         List<Recommendation> candidates = new ArrayList<>();
         List<LearnerSkillProfile> profiles = learnerSkillProfileRepository.findByUserId(request.userId());
-        profiles.forEach(profile -> candidates.add(buildSkillRecommendation(
-                request.userId(),
-                profile,
-                availableMinutes,
-                activeGoal
-        )));
+        profiles.stream()
+                .filter(this::needsRecommendation)
+                .forEach(profile -> candidates.add(buildSkillRecommendation(
+                        request.userId(), profile, availableMinutes, activeGoal
+                )));
 
         List<ErrorEntry> errors = errorEntryRepository.findByUserIdAndStatusOrderByLastOccurredAtDesc(
                 request.userId(),
@@ -238,8 +237,14 @@ public class RecommendationService {
     private boolean isTopikRelated(Skill skill) {
         if (skill == null || skill.getType() == null) return false;
         return skill.getType() == SkillType.GRAMMAR
+                || skill.getType() == SkillType.LISTENING
                 || skill.getType() == SkillType.READING
                 || skill.getType() == SkillType.VOCABULARY;
+    }
+
+    private boolean needsRecommendation(LearnerSkillProfile profile) {
+        double mastery = valueOrDefault(profile.getMasteryScore(), 50.0);
+        return mastery < 70.0 || calculateForgettingRisk(profile.getLastPracticedAt()) >= 60.0;
     }
 
     private boolean isGrammarRelated(Skill skill) {
@@ -343,25 +348,25 @@ public class RecommendationService {
     }
 
     private String buildSkillReason(Skill skill, double masteryScore, double forgettingRisk, double recentPracticePenalty) {
-        String skillName = skill == null ? "ky nang nay" : skill.getNameVi();
+        String skillName = skill == null ? "kỹ năng này" : skill.getNameVi();
         if (recentPracticePenalty > 0) {
-            return "De xuat on nhe " + skillName + " vi ban vua luyen hom nay, uu tien thap hon de tranh lap lai qua nhieu.";
+            return "Ôn nhẹ " + skillName + " vì bạn vừa luyện hôm nay; hoạt động này được giảm ưu tiên để tránh lặp quá nhiều.";
         }
         if (masteryScore < 50.0) {
-            return "De xuat hoc lai " + skillName + " vi mastery hien tai thap va can cung co nen tang.";
+            return "Học lại " + skillName + " vì mức thành thạo hiện tại còn thấp và cần củng cố nền tảng.";
         }
         if (forgettingRisk >= 60.0) {
-            return "De xuat on lai " + skillName + " vi lan luyen gan nhat da cach vai ngay, nguy co quen tang.";
+            return "Ôn lại " + skillName + " vì lần luyện gần nhất đã cách vài ngày và nguy cơ quên đang tăng.";
         }
-        return "De xuat on tap " + skillName + " de duy tri tien do hoc tieng Han.";
+        return "Ôn tập " + skillName + " để duy trì nhịp tiến bộ hiện tại.";
     }
 
     private String buildErrorReason(Skill skill, int repeatedCount) {
-        String skillName = skill == null ? "loi sai nay" : skill.getNameVi();
+        String skillName = skill == null ? "lỗi sai này" : skill.getNameVi();
         if (repeatedCount >= 3) {
-            return "De xuat luyen loi " + skillName + " vi loi lien quan da xuat hien nhieu lan.";
+            return "Luyện lại " + skillName + " vì lỗi liên quan đã xuất hiện " + repeatedCount + " lần.";
         }
-        return "De xuat luyen lai " + skillName + " vi Error Notebook dang co loi can review.";
+        return "Luyện lại " + skillName + " vì Sổ tay lỗi sai đang có nội dung cần ôn.";
     }
 
     private RecommendationResponse toResponse(Recommendation recommendation) {
@@ -383,10 +388,39 @@ public class RecommendationService {
                 recommendation.getTimeFit(),
                 recommendation.getRecentPracticePenalty(),
                 recommendation.getReasonText(),
+                actionLabel(recommendation),
+                actionPath(recommendation),
+                recommendation.getType() == RecommendationType.PRACTICE_ERROR ? 10 : 15,
                 recommendation.getStatus(),
                 recommendation.getCreatedAt(),
                 recommendation.getUpdatedAt()
         );
+    }
+
+    private String actionLabel(Recommendation recommendation) {
+        if (recommendation.getType() == RecommendationType.PRACTICE_ERROR) return "Luyện lỗi này";
+        Skill skill = recommendation.getSkill();
+        if (skill == null || skill.getType() == null) return "Bắt đầu ôn";
+        return switch (skill.getType()) {
+            case LISTENING, READING -> "Mở lộ trình";
+            case WRITING -> "Luyện viết";
+            case SPEAKING, PRONUNCIATION -> "Mở bài học";
+            default -> "Bắt đầu ôn";
+        };
+    }
+
+    private String actionPath(Recommendation recommendation) {
+        if (recommendation.getType() == RecommendationType.PRACTICE_ERROR) {
+            return "/reviews?recommendationId=" + recommendation.getId();
+        }
+        Skill skill = recommendation.getSkill();
+        if (skill == null || skill.getType() == null) return "/reviews?recommendationId=" + recommendation.getId();
+        return switch (skill.getType()) {
+            case LISTENING, READING -> "/roadmap";
+            case WRITING -> "/writing";
+            case SPEAKING, PRONUNCIATION -> "/courses/topik-i/level-1/chapters/1";
+            default -> "/reviews?recommendationId=" + recommendation.getId();
+        };
     }
 
     private double valueOrDefault(Double value, double defaultValue) {

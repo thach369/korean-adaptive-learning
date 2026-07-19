@@ -58,6 +58,9 @@ public class ErrorEntry {
     @Column(name = "repeated_count", nullable = false)
     private Integer repeatedCount;
 
+    @Column(name = "successful_review_count", nullable = false)
+    private Integer successfulReviewCount;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private ErrorStatus status;
@@ -98,6 +101,7 @@ public class ErrorEntry {
         this.explanationVi = explanationVi;
         this.severity = severity;
         this.repeatedCount = 1;
+        this.successfulReviewCount = 0;
         this.status = ErrorStatus.NEED_REVIEW;
     }
 
@@ -114,6 +118,9 @@ public class ErrorEntry {
         }
         if (repeatedCount == null) {
             repeatedCount = 1;
+        }
+        if (successfulReviewCount == null) {
+            successfulReviewCount = 0;
         }
         if (severity == null) {
             severity = ErrorSeverity.MEDIUM;
@@ -150,6 +157,8 @@ public class ErrorEntry {
     public void setSeverity(ErrorSeverity severity) { this.severity = severity; }
     public Integer getRepeatedCount() { return repeatedCount; }
     public void setRepeatedCount(Integer repeatedCount) { this.repeatedCount = repeatedCount; }
+    public Integer getSuccessfulReviewCount() { return successfulReviewCount; }
+    public void setSuccessfulReviewCount(Integer successfulReviewCount) { this.successfulReviewCount = successfulReviewCount; }
     public ErrorStatus getStatus() { return status; }
     public void setStatus(ErrorStatus status) { this.status = status; }
     public LocalDateTime getFirstOccurredAt() { return firstOccurredAt; }

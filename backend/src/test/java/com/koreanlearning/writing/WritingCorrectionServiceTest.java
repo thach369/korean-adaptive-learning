@@ -206,6 +206,8 @@ class WritingCorrectionServiceTest {
                 "Dùng 에서 cho nơi hành động diễn ra.",
                 ErrorSeverity.MEDIUM,
                 repeatedCount,
+                0,
+                2,
                 ErrorStatus.NEED_REVIEW,
                 now,
                 now,

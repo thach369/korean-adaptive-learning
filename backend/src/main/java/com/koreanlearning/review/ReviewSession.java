@@ -37,6 +37,9 @@ public class ReviewSession {
     @Column(name = "correct_items", nullable = false)
     private Integer correctItems;
 
+    @Column(name = "recommendation_id")
+    private Long recommendationId;
+
     @Column(name = "started_at", nullable = false)
     private LocalDateTime startedAt;
 
@@ -87,6 +90,8 @@ public class ReviewSession {
     public void setTotalItems(Integer totalItems) { this.totalItems = totalItems; }
     public Integer getCorrectItems() { return correctItems; }
     public void setCorrectItems(Integer correctItems) { this.correctItems = correctItems; }
+    public Long getRecommendationId() { return recommendationId; }
+    public void setRecommendationId(Long recommendationId) { this.recommendationId = recommendationId; }
     public LocalDateTime getStartedAt() { return startedAt; }
     public void setStartedAt(LocalDateTime startedAt) { this.startedAt = startedAt; }
     public LocalDateTime getCompletedAt() { return completedAt; }

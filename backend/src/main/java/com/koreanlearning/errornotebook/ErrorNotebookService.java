@@ -16,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ErrorNotebookService {
 
+    public static final int REQUIRED_SUCCESSFUL_REVIEWS = 2;
+
     private final ErrorEntryRepository errorEntryRepository;
     private final SkillRepository skillRepository;
 
@@ -73,6 +75,19 @@ public class ErrorNotebookService {
     }
 
     @Transactional
+    public ErrorEntryResponse recordReviewOutcome(Long errorId, boolean correct) {
+        ErrorEntry errorEntry = findError(errorId);
+        int successfulReviews = correct
+                ? valueOrDefault(errorEntry.getSuccessfulReviewCount(), 0) + 1
+                : 0;
+        errorEntry.setSuccessfulReviewCount(successfulReviews);
+        errorEntry.setStatus(successfulReviews >= REQUIRED_SUCCESSFUL_REVIEWS
+                ? ErrorStatus.RESOLVED
+                : ErrorStatus.PRACTICING);
+        return toResponse(errorEntryRepository.save(errorEntry));
+    }
+
+    @Transactional
     public void deleteError(Long errorId) {
         ErrorEntry errorEntry = findError(errorId);
         errorEntry.setStatus(ErrorStatus.IGNORED);
@@ -98,6 +113,7 @@ public class ErrorNotebookService {
     private ErrorEntry updateExistingError(ErrorEntry errorEntry, CreateErrorEntryRequest request) {
         int repeatedCount = valueOrDefault(errorEntry.getRepeatedCount(), 1) + 1;
         errorEntry.setRepeatedCount(repeatedCount);
+        errorEntry.setSuccessfulReviewCount(0);
         errorEntry.setLastOccurredAt(LocalDateTime.now());
         errorEntry.setOriginalText(request.originalText().trim());
         errorEntry.setCorrectedText(trimToNull(request.correctedText()));
@@ -127,6 +143,7 @@ public class ErrorNotebookService {
         );
         errorEntry.setStatus(ErrorStatus.NEED_REVIEW);
         errorEntry.setRepeatedCount(1);
+        errorEntry.setSuccessfulReviewCount(0);
         LocalDateTime now = LocalDateTime.now();
         errorEntry.setFirstOccurredAt(now);
         errorEntry.setLastOccurredAt(now);
@@ -159,6 +176,8 @@ public class ErrorNotebookService {
                 errorEntry.getExplanationVi(),
                 errorEntry.getSeverity(),
                 errorEntry.getRepeatedCount(),
+                errorEntry.getSuccessfulReviewCount(),
+                REQUIRED_SUCCESSFUL_REVIEWS,
                 errorEntry.getStatus(),
                 errorEntry.getFirstOccurredAt(),
                 errorEntry.getLastOccurredAt(),

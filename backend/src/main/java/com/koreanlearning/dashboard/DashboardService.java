@@ -47,17 +47,18 @@ public class DashboardService {
 
     public DashboardSummaryResponse getDashboardSummary(Long userId) {
         List<LearnerSkillProfile> profiles = profileRepository.findByUserId(userId);
+        List<LearnerSkillProfile> assessmentProfiles = assessmentProfiles(profiles);
         List<ErrorEntry> errors = errorEntryRepository.findByUserId(userId);
         List<Recommendation> recommendations = recommendationRepository.findByUserId(userId);
 
-        double averageMastery = profiles.stream()
+        Double averageMastery = assessmentProfiles.stream()
                 .mapToDouble(profile -> valueOrZero(profile.getMasteryScore()))
                 .average()
-                .orElse(0.0);
-        double averageConfidence = profiles.stream()
+                .stream().boxed().findFirst().orElse(null);
+        Double averageConfidence = assessmentProfiles.stream()
                 .mapToDouble(profile -> valueOrZero(profile.getConfidenceScore()))
                 .average()
-                .orElse(0.0);
+                .stream().boxed().findFirst().orElse(null);
 
         List<RecommendationSummaryItem> latestRecommendations = recommendations.stream()
                 .filter(item -> item.getStatus() == RecommendationStatus.PENDING)
@@ -68,21 +69,21 @@ public class DashboardService {
 
         return new DashboardSummaryResponse(
                 userId,
-                profiles.size(),
+                assessmentProfiles.size(),
                 averageMastery,
                 averageConfidence,
-                sortSkills(profiles, true, SUMMARY_LIMIT),
-                sortSkills(profiles, false, SUMMARY_LIMIT),
+                sortSkills(assessmentProfiles, true, SUMMARY_LIMIT),
+                sortSkills(assessmentProfiles, false, SUMMARY_LIMIT),
                 errors.stream().filter(this::isPendingError).count(),
                 errors.stream().filter(error -> error.getSeverity() == ErrorSeverity.HIGH).count(),
                 recommendations.stream().filter(item -> item.getStatus() == RecommendationStatus.PENDING).count(),
                 latestRecommendations,
-                sortErrors(errors, SUMMARY_LIMIT)
+                sortErrors(errors.stream().filter(this::isPendingError).toList(), SUMMARY_LIMIT)
         );
     }
 
     public LearningStatsResponse getLearningStats(Long userId) {
-        List<LearnerSkillProfile> profiles = profileRepository.findByUserId(userId);
+        List<LearnerSkillProfile> profiles = assessmentProfiles(profileRepository.findByUserId(userId));
         List<ErrorEntry> errors = errorEntryRepository.findByUserId(userId);
         List<Recommendation> recommendations = recommendationRepository.findByUserId(userId);
 
@@ -105,11 +106,11 @@ public class DashboardService {
     }
 
     public List<SkillSummaryItem> getWeakestSkills(Long userId, int limit) {
-        return sortSkills(profileRepository.findByUserId(userId), true, limit);
+        return sortSkills(assessmentProfiles(profileRepository.findByUserId(userId)), true, limit);
     }
 
     public List<SkillSummaryItem> getStrongestSkills(Long userId, int limit) {
-        return sortSkills(profileRepository.findByUserId(userId), false, limit);
+        return sortSkills(assessmentProfiles(profileRepository.findByUserId(userId)), false, limit);
     }
 
     public List<ErrorSummaryItem> getRecentErrors(Long userId, int limit) {
@@ -175,6 +176,17 @@ public class DashboardService {
         return error.getStatus() == ErrorStatus.NEED_REVIEW || error.getStatus() == ErrorStatus.PRACTICING;
     }
 
+    private List<LearnerSkillProfile> assessmentProfiles(List<LearnerSkillProfile> profiles) {
+        List<LearnerSkillProfile> assessed = profiles.stream()
+                .filter(profile -> valueOrZero(profile.getAttemptCount()) > 0)
+                .toList();
+        List<LearnerSkillProfile> competencies = assessed.stream()
+                .filter(profile -> profile.getSkill().getCode() != null
+                        && profile.getSkill().getCode().startsWith("competency_"))
+                .toList();
+        return competencies.isEmpty() ? assessed : competencies;
+    }
+
     private SkillSummaryItem toSkillItem(LearnerSkillProfile profile) {
         Skill skill = profile.getSkill();
         return new SkillSummaryItem(
@@ -215,8 +227,12 @@ public class DashboardService {
                 recommendation.getTargetId(),
                 skill == null ? null : skill.getId(),
                 skill == null ? null : skill.getCode(),
+                skill == null ? null : skill.getNameVi(),
                 recommendation.getPriorityScore(),
                 recommendation.getReasonText(),
+                recommendationActionLabel(recommendation),
+                recommendationActionPath(recommendation),
+                recommendation.getType() == com.koreanlearning.recommendation.RecommendationType.PRACTICE_ERROR ? 10 : 15,
                 recommendation.getStatus(),
                 recommendation.getCreatedAt()
         );
@@ -228,5 +244,33 @@ public class DashboardService {
 
     private int valueOrZero(Integer value) {
         return value == null ? 0 : value;
+    }
+
+    private String recommendationActionLabel(Recommendation recommendation) {
+        if (recommendation.getType() == com.koreanlearning.recommendation.RecommendationType.PRACTICE_ERROR) {
+            return "Luyện lỗi này";
+        }
+        Skill skill = recommendation.getSkill();
+        if (skill == null || skill.getType() == null) return "Bắt đầu ôn";
+        return switch (skill.getType()) {
+            case LISTENING, READING -> "Mở lộ trình";
+            case WRITING -> "Luyện viết";
+            case SPEAKING, PRONUNCIATION -> "Mở bài học";
+            default -> "Bắt đầu ôn";
+        };
+    }
+
+    private String recommendationActionPath(Recommendation recommendation) {
+        if (recommendation.getType() == com.koreanlearning.recommendation.RecommendationType.PRACTICE_ERROR) {
+            return "/reviews?recommendationId=" + recommendation.getId();
+        }
+        Skill skill = recommendation.getSkill();
+        if (skill == null || skill.getType() == null) return "/reviews?recommendationId=" + recommendation.getId();
+        return switch (skill.getType()) {
+            case LISTENING, READING -> "/roadmap";
+            case WRITING -> "/writing";
+            case SPEAKING, PRONUNCIATION -> "/courses/topik-i/level-1/chapters/1";
+            default -> "/reviews?recommendationId=" + recommendation.getId();
+        };
     }
 }

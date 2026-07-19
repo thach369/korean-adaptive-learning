@@ -22,6 +22,9 @@ public record RecommendationResponse(
         Double timeFit,
         Double recentPracticePenalty,
         String reasonText,
+        String actionLabel,
+        String actionPath,
+        Integer estimatedMinutes,
         RecommendationStatus status,
         LocalDateTime createdAt,
         LocalDateTime updatedAt

@@ -7,8 +7,9 @@ import { getSevenDayRoadmap } from '../api/roadmapApi'
 import ErrorMessage from '../components/ErrorMessage'
 import Loading from '../components/Loading'
 import StatCard from '../components/StatCard'
+import { formatAdaptivePercent, recommendationLabel } from '../adaptive/adaptivePresentation'
 
-const percent = (value) => `${Math.round(value || 0)}%`
+const percent = formatAdaptivePercent
 const progressWidth = (value) => `${Math.min(100, Math.max(0, value || 0))}%`
 
 export default function DashboardPage() {
@@ -65,7 +66,7 @@ export default function DashboardPage() {
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard label="Mastery" value={percent(summary.averageMasteryScore)} hint={`${summary.totalSkillsTracked || 0} kỹ năng được theo dõi`} />
         <StatCard label="Confidence" value={percent(summary.averageConfidenceScore)} hint="Độ tin cậy hồ sơ" tone="blue" />
-        <StatCard label="Độ chính xác" value={percent(stats.accuracyRate)} hint={`${stats.totalCorrect || 0}/${stats.totalAttempts || 0} lượt đúng`} tone="violet" />
+        <StatCard label="Độ chính xác" value={stats.totalAttempts ? percent(stats.accuracyRate) : 'Chưa có dữ liệu'} hint={`${stats.totalCorrect || 0}/${stats.totalAttempts || 0} lượt đúng`} tone="violet" />
         <StatCard label="Cần xử lý" value={summary.pendingErrorCount || 0} hint={`${summary.highSeverityErrorCount || 0} lỗi mức cao`} tone="amber" />
         <StatCard label="Đề xuất" value={summary.pendingRecommendationCount || 0} hint="Hoạt động đang chờ" tone="blue" />
       </section>
@@ -93,11 +94,12 @@ export default function DashboardPage() {
           <p className="mb-4 text-sm text-slate-500">{plan.message || 'Các hoạt động được ưu tiên cho bạn'}</p>
           {plan.items?.length ? <div className="space-y-3">{plan.items.map((item) => (
             <div className="rounded-xl border border-slate-100 bg-slate-50 p-3" key={item.recommendationId}>
-              <div className="flex items-start justify-between gap-3"><span className="badge">{item.type}</span><span className="text-xs font-bold text-brand-700">{percent(item.priorityScore)}</span></div>
+              <div className="flex items-start justify-between gap-3"><span className="badge">{item.skillNameVi || recommendationLabel(item.type)}</span><span className="text-xs font-bold text-brand-700">{percent(item.priorityScore)}</span></div>
               <p className="mt-2 text-sm leading-6 text-slate-700">{item.reasonText}</p>
+              <Link className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-brand-700" to={item.actionPath || `/reviews?recommendationId=${item.recommendationId}`}>{item.actionLabel || 'Bắt đầu ôn'} <ArrowRight size={15}/></Link>
             </div>
-          ))}</div> : <div className="empty-state">Chưa có kế hoạch. Hãy tạo đề xuất mới.</div>}
-          <Link className="btn-secondary mt-4 w-full" to="/recommendations">Xem đề xuất</Link>
+          ))}</div> : <div className="empty-state"><p>Chưa có kế hoạch phù hợp với dữ liệu hiện tại.</p><Link className="btn-primary mt-4" to="/recommendations">Tạo kế hoạch hôm nay</Link></div>}
+          {plan.items?.length ? <Link className="btn-secondary mt-4 w-full" to="/recommendations">Xem tất cả đề xuất</Link> : null}
         </div>
       </section>
 

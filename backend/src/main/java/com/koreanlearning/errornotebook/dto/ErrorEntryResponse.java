@@ -20,6 +20,8 @@ public record ErrorEntryResponse(
         String explanationVi,
         ErrorSeverity severity,
         Integer repeatedCount,
+        Integer successfulReviewCount,
+        Integer requiredSuccessfulReviews,
         ErrorStatus status,
         LocalDateTime firstOccurredAt,
         LocalDateTime lastOccurredAt,

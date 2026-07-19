@@ -9,4 +9,5 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, Long> {
     Optional<ReviewItem> findBySessionIdAndId(Long sessionId, Long id);
     long countBySessionId(Long sessionId);
     long countBySessionIdAndCorrectTrue(Long sessionId);
+    long countBySessionIdAndAnsweredAtIsNotNull(Long sessionId);
 }

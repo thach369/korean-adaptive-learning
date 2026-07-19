@@ -2,10 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { completeReview, getCurrentReview, startReview, submitReviewAnswer } from '../api/reviewApi'
 import ErrorMessage from '../components/ErrorMessage'
 import Loading from '../components/Loading'
+import { useSearchParams } from 'react-router-dom'
 
 const reviewTypes = [['WEAK_SKILL', 'Kỹ năng yếu'], ['ERROR_REVIEW', 'Ôn lỗi sai'], ['MIXED', 'Kết hợp'], ['DAILY_REVIEW', 'Ôn hằng ngày']]
 
 export default function SmartReviewPage() {
+  const [searchParams] = useSearchParams()
+  const recommendationId = searchParams.get('recommendationId')
+  const errorEntryId = searchParams.get('errorEntryId')
   const [session, setSession] = useState(null)
   const [index, setIndex] = useState(0)
   const [answer, setAnswer] = useState('')
@@ -17,7 +21,27 @@ export default function SmartReviewPage() {
   const [error, setError] = useState('')
   const startedAt = useMemo(() => Date.now(), [session?.sessionId, index])
 
-  useEffect(() => { getCurrentReview().then(setSession).catch((err) => { if (err.status !== 404) setError(err.message) }).finally(() => setLoading(false)) }, [])
+  useEffect(() => {
+    let active = true
+    getCurrentReview()
+      .then((value) => { if (active) setSession(value) })
+      .catch(async (err) => {
+        if (!active) return
+        if (err.status !== 404) { setError(err.message); return }
+        if (recommendationId || errorEntryId) {
+          try {
+            const focused = await startReview(
+              errorEntryId ? 'ERROR_REVIEW' : 'MIXED',
+              5,
+              { recommendationId, errorEntryId },
+            )
+            if (active) setSession(focused)
+          } catch (startError) { if (active) setError(startError.message) }
+        }
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [recommendationId, errorEntryId])
   const item = session?.items?.[index]
 
   const start = async (event) => { event.preventDefault(); setBusy(true); setError(''); try { setSession(await startReview(type, limit)); setIndex(0); setFeedback(null) } catch (err) { setError(err.message) } finally { setBusy(false) } }

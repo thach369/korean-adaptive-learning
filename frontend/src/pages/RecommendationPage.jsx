@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { generateDailyPlan, getPendingRecommendations } from '../api/recommendationApi'
 import ErrorMessage from '../components/ErrorMessage'
 import Loading from '../components/Loading'
+import { ArrowRight, Clock3, Sparkles } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { recommendationLabel } from '../adaptive/adaptivePresentation'
 
 export default function RecommendationPage() {
   const [items, setItems] = useState([])
@@ -29,5 +32,5 @@ export default function RecommendationPage() {
   </div>
 }
 
-function RecommendationCard({ item, index }) { return <article className="card p-5"><div className="flex items-center justify-between"><span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-50 font-bold text-brand-700">{index + 1}</span><div className="flex gap-2"><span className="badge">{item.type}</span><span className="badge">{item.status}</span></div></div><h2 className="mt-4 font-bold">{item.skillNameVi || item.skillCode || 'Hoạt động được đề xuất'}</h2><p className="mt-2 text-sm leading-6 text-slate-600">{item.reasonText}</p><div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs"><Score label="Ưu tiên" value={item.priorityScore} /><Score label="Điểm yếu" value={item.weaknessScore} /><Score label="Nguy cơ quên" value={item.forgettingRisk} /></div></article> }
+function RecommendationCard({ item, index }) { return <article className="card-interactive flex flex-col p-5"><div className="flex items-center justify-between"><span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 font-black text-brand-700">{index + 1}</span><span className="badge bg-violet-50 text-violet-700"><Sparkles size={14}/>{recommendationLabel(item.type)}</span></div><h2 className="mt-4 text-lg font-black">{item.skillNameVi || item.skillCode || 'Hoạt động được đề xuất'}</h2><p className="mt-2 flex-1 text-sm leading-6 text-slate-600">{item.reasonText}</p><div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs"><Score label="Ưu tiên" value={item.priorityScore} /><Score label="Điểm yếu" value={item.weaknessScore} /><Score label="Nguy cơ quên" value={item.forgettingRisk} /></div><div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4"><span className="inline-flex items-center gap-1 text-xs font-bold text-slate-500"><Clock3 size={15}/>{item.estimatedMinutes || 10} phút</span><Link className="btn-primary" to={item.actionPath || `/reviews?recommendationId=${item.id}`}>{item.actionLabel || 'Bắt đầu ôn'}<ArrowRight size={16}/></Link></div></article> }
 function Score({ label, value }) { return <div className="rounded-lg bg-slate-50 p-2"><strong className="block text-sm text-ink">{Math.round(value || 0)}%</strong><span className="text-slate-500">{label}</span></div> }

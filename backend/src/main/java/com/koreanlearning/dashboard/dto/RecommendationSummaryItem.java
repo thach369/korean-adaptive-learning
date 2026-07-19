@@ -12,8 +12,12 @@ public record RecommendationSummaryItem(
         Long targetId,
         Long skillId,
         String skillCode,
+        String skillNameVi,
         Double priorityScore,
         String reasonText,
+        String actionLabel,
+        String actionPath,
+        Integer estimatedMinutes,
         RecommendationStatus status,
         LocalDateTime createdAt
 ) {
