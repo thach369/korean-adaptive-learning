@@ -4,18 +4,34 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: '#172033',
-        canvas: '#f5f7fb',
+        ink: '#19172c',
+        canvas: '#f7f6ff',
         brand: {
-          50: '#ecfdf8',
-          100: '#d1faee',
-          500: '#10a37f',
-          600: '#0b876a',
-          700: '#086b56',
+          50: '#f1efff',
+          100: '#e4dfff',
+          200: '#cdc4ff',
+          400: '#8b76ff',
+          500: '#6d55f7',
+          600: '#5840dc',
+          700: '#4632b4',
+          900: '#2a2165',
         },
+        mint: '#35d2a2',
+        coral: '#ff7d73',
+        sunny: '#ffd166',
       },
       boxShadow: {
-        card: '0 12px 34px rgba(23, 32, 51, 0.07)',
+        card: '0 16px 42px rgba(53, 42, 118, 0.09)',
+        lift: '0 20px 50px rgba(88, 64, 220, 0.18)',
+      },
+      animation: {
+        float: 'float 4s ease-in-out infinite',
+      },
+      keyframes: {
+        float: {
+          '0%, 100%': { transform: 'translateY(0)' },
+          '50%': { transform: 'translateY(-6px)' },
+        },
       },
     },
   },

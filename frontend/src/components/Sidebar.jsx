@@ -1,39 +1,43 @@
+import { BookOpen, CircleUserRound, LayoutDashboard, Map, NotebookPen, Sparkles } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 
 const menuItems = [
-  { to: '/dashboard', label: 'Dashboard', icon: 'DB' },
-  { to: '/goals', label: 'Mục tiêu học', icon: 'MT' },
-  { to: '/writing', label: 'Sửa câu viết', icon: 'CV' },
-  { to: '/errors', label: 'Sổ tay lỗi sai', icon: 'LS' },
-  { to: '/recommendations', label: 'Gợi ý học tập', icon: 'GY' },
-  { to: '/reviews', label: 'Ôn tập thông minh', icon: 'OT' },
-  { to: '/profile', label: 'Hồ sơ', icon: 'HS' },
+  { to: '/dashboard', label: 'Hôm nay', icon: LayoutDashboard },
+  { to: '/roadmap', label: 'Lộ trình', icon: Map },
+  { to: '/practice', label: 'Luyện tập', icon: BookOpen },
+  { to: '/errors', label: 'Sổ lỗi sai', icon: NotebookPen },
+  { to: '/profile', label: 'Hồ sơ', icon: CircleUserRound },
 ]
 
 export default function Sidebar() {
   return (
-    <aside className="border-b border-slate-200 bg-white lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 lg:border-b-0 lg:border-r">
-      <div className="flex h-16 items-center gap-3 px-5 lg:h-20">
-        <div className="grid h-10 w-10 place-items-center rounded-xl bg-ink text-sm font-black text-white">한</div>
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-white/70 bg-white/90 px-4 backdrop-blur-xl lg:flex">
+      <div className="flex h-24 items-center gap-3 px-2">
+        <div className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-brand-600 to-violet-600 text-lg font-black text-white shadow-lift">한</div>
         <div>
-          <p className="font-bold leading-tight text-ink">Haneul Learn</p>
-          <p className="text-xs text-slate-400">Học đúng điều bạn cần</p>
+          <p className="font-black leading-tight text-ink">Haneul Learn</p>
+          <p className="text-xs text-slate-500">Mỗi ngày một bước mới</p>
         </div>
       </div>
-      <nav className="flex gap-2 overflow-x-auto px-4 pb-3 lg:block lg:space-y-1 lg:overflow-visible lg:pb-0 lg:pt-5">
+      <nav aria-label="Điều hướng chính" className="space-y-2">
         {menuItems.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
-            className={({ isActive }) => `flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-              isActive ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50 hover:text-ink'
+            className={({ isActive }) => `flex min-h-12 items-center gap-3 rounded-2xl px-4 text-sm font-bold transition ${
+              isActive ? 'bg-brand-600 text-white shadow-lg shadow-brand-200' : 'text-slate-600 hover:bg-brand-50 hover:text-brand-700'
             }`}
           >
-            <span className="grid h-7 w-7 place-items-center rounded-lg bg-white text-[10px] font-bold shadow-sm">{item.icon}</span>
+            <item.icon size={20} />
             {item.label}
           </NavLink>
         ))}
       </nav>
+      <div className="mb-5 mt-auto rounded-3xl bg-gradient-to-br from-brand-50 to-violet-50 p-4">
+        <Sparkles className="text-brand-600" />
+        <p className="mt-3 text-sm font-black text-ink">Giữ nhịp học nhé!</p>
+        <p className="mt-1 text-xs leading-5 text-slate-500">15 phút tập trung mỗi ngày tạo nên thay đổi lớn.</p>
+      </div>
     </aside>
   )
 }

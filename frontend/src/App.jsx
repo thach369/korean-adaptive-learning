@@ -4,9 +4,13 @@ import AppLayout from './components/AppLayout'
 import DashboardPage from './pages/DashboardPage'
 import ErrorNotebookPage from './pages/ErrorNotebookPage'
 import LearningGoalPage from './pages/LearningGoalPage'
+import LessonPage from './pages/LessonPage'
 import LoginPage from './pages/LoginPage'
 import NotFoundPage from './pages/NotFoundPage'
 import ProfilePage from './pages/ProfilePage'
+import PracticeHubPage from './pages/PracticeHubPage'
+import PricingPage from './pages/PricingPage'
+import RoadmapPage from './pages/RoadmapPage'
 import RecommendationPage from './pages/RecommendationPage'
 import RegisterPage from './pages/RegisterPage'
 import SmartReviewPage from './pages/SmartReviewPage'
@@ -21,6 +25,10 @@ export default function App() {
         <Route element={<AppLayout />}>
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<DashboardPage />} />
+          <Route path="roadmap" element={<RoadmapPage />} />
+          <Route path="practice" element={<PracticeHubPage />} />
+          <Route path="pricing" element={<PricingPage />} />
+          <Route path="lessons/:lessonId" element={<LessonPage />} />
           <Route path="goals" element={<LearningGoalPage />} />
           <Route path="writing" element={<WritingCorrectionPage />} />
           <Route path="errors" element={<ErrorNotebookPage />} />

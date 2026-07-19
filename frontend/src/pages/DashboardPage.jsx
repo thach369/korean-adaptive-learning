@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { ArrowRight, Flame, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
 import { getDashboardSummary, getLearningStats, getTodayPlan } from '../api/dashboardApi'
 import ErrorMessage from '../components/ErrorMessage'
 import Loading from '../components/Loading'
@@ -9,6 +11,7 @@ const percent = (value) => `${Math.round(value || 0)}%`
 const progressWidth = (value) => `${Math.min(100, Math.max(0, value || 0))}%`
 
 export default function DashboardPage() {
+  const { user } = useAuth()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -26,10 +29,16 @@ export default function DashboardPage() {
   const { summary, stats, plan } = data
   return (
     <div className="space-y-7">
-      <header>
-        <p className="text-sm font-semibold text-brand-700">오늘도 화이팅!</p>
-        <h1 className="page-title">Tổng quan học tập</h1>
-        <p className="page-subtitle">Theo dõi năng lực, lỗi cần ôn và kế hoạch phù hợp nhất hôm nay.</p>
+      <header className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-ink via-brand-900 to-brand-700 p-6 text-white shadow-lift sm:p-9">
+        <div className="absolute -right-10 -top-16 h-48 w-48 rounded-full bg-brand-400/20" />
+        <Sparkles className="absolute right-8 top-7 animate-float text-sunny" size={34} />
+        <p className="text-sm font-bold text-mint">오늘도 화이팅!</p>
+        <h1 className="mt-2 max-w-xl text-3xl font-black tracking-tight sm:text-4xl">Chào {user?.fullName?.split(' ')[0] || 'bạn'}, hôm nay mình học gì?</h1>
+        <p className="mt-3 max-w-xl text-sm leading-6 text-white/70">Tiếp tục lộ trình, sửa một lỗi nhỏ và giữ nhịp tiến bộ của bạn.</p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link to="/roadmap" className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-white px-5 font-black text-brand-700 hover:bg-brand-50">Vào lộ trình <ArrowRight size={18} /></Link>
+          <Link to="/practice" className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-white/10 px-5 font-bold text-white ring-1 ring-white/20 hover:bg-white/15"><Flame size={18} className="text-coral" />Luyện tập nhanh</Link>
+        </div>
       </header>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
