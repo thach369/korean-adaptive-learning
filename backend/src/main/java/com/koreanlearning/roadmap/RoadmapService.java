@@ -155,7 +155,7 @@ public class RoadmapService {
     private List<RoadmapDayTemplate> findDays(RoadmapTemplate template) {
         return dayTemplateRepository.findByRoadmapTemplateIdAndActiveTrueOrderByDayNumberAsc(template.getId());
     }
-    private RoadmapPlan requirePlan(Long userId) {
+    RoadmapPlan requirePlan(Long userId) {
         RoadmapTemplate template = findTemplate();
         return planRepository.findByUserIdAndRoadmapTemplateId(userId, template.getId())
                 .orElseThrow(() -> new BadRequestException("Bạn cần bắt đầu lộ trình trước."));

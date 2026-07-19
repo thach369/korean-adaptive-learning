@@ -15,6 +15,7 @@ import ProfilePage from './pages/ProfilePage'
 import PracticeHubPage from './pages/PracticeHubPage'
 import PricingPage from './pages/PricingPage'
 import RoadmapPage from './pages/RoadmapPage'
+import RoadmapDayPage from './pages/RoadmapDayPage'
 import RecommendationPage from './pages/RecommendationPage'
 import RegisterPage from './pages/RegisterPage'
 import SmartReviewPage from './pages/SmartReviewPage'
@@ -30,6 +31,7 @@ export default function App() {
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="roadmap" element={<RoadmapPage />} />
+          <Route path="roadmap/days/:dayNumber" element={<RoadmapDayPage />} />
           <Route path="courses" element={<CoursesPage />} />
           <Route path="courses/topik-i" element={<CourseLevelsPage />} />
           <Route path="courses/topik-i/level-1" element={<CourseChaptersPage />} />

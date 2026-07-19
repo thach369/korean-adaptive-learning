@@ -83,8 +83,13 @@ Tiến độ lộ trình ôn tập được lưu độc lập với `user_lesson
 | `GET` | `/api/v1/roadmaps/me/days/{dayNumber}` | Mở ngày đã được phép truy cập |
 | `POST` | `/api/v1/roadmaps/me/days/{dayNumber}/start` | Bắt đầu hoặc tiếp tục một ngày |
 | `POST` | `/api/v1/roadmaps/me/days/{dayNumber}/complete` | Hoàn thành ngày và mở khóa ngày kế tiếp |
+| `GET` | `/api/v1/roadmaps/me/days/{dayNumber}/questions` | Lấy câu hỏi mà không trả trước đáp án đúng |
+| `POST` | `/api/v1/roadmaps/me/days/{dayNumber}/answers` | Gửi đáp án luyện tập và nhận phản hồi |
+| `POST` | `/api/v1/roadmaps/me/mini-test/submit` | Nộp đủ Mini Test và nhận điểm nghe/đọc |
 
 Migration `V15__create_seven_day_roadmap_tables.sql` tạo một template miễn phí gồm 7 ngày và 9 nhiệm vụ demo. Backend trả `403 Forbidden` nếu truy cập ngày chưa được mở khóa.
+
+Migration V16 tạo question engine dùng chung và 40 câu demo tự biên soạn. Ngày 6 ưu tiên câu từng sai, nếu không có sẽ dùng bộ câu hỏi hỗn hợp dự phòng. Mini Test gồm đúng 5 câu nghe và 5 câu đọc, chỉ trả lời giải sau khi nộp đủ bài.
 
 Health controller test là web-slice test và không yêu cầu PostgreSQL.
 
