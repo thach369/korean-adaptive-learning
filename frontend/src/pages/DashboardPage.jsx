@@ -64,8 +64,8 @@ export default function DashboardPage() {
       </section>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <StatCard label="Mastery" value={percent(summary.averageMasteryScore)} hint={`${summary.totalSkillsTracked || 0} kỹ năng được theo dõi`} />
-        <StatCard label="Confidence" value={percent(summary.averageConfidenceScore)} hint="Độ tin cậy hồ sơ" tone="blue" />
+        <StatCard label="Mức độ thành thạo" value={percent(summary.averageMasteryScore)} hint={`${summary.totalSkillsTracked || 0} kỹ năng được theo dõi`} />
+        <StatCard label="Độ tin cậy" value={percent(summary.averageConfidenceScore)} hint="Mức độ tin cậy của dữ liệu" tone="blue" />
         <StatCard label="Độ chính xác" value={stats.totalAttempts ? percent(stats.accuracyRate) : 'Chưa có dữ liệu'} hint={`${stats.totalCorrect || 0}/${stats.totalAttempts || 0} lượt đúng`} tone="violet" />
         <StatCard label="Cần xử lý" value={summary.pendingErrorCount || 0} hint={`${summary.highSeverityErrorCount || 0} lỗi mức cao`} tone="amber" />
         <StatCard label="Đề xuất" value={summary.pendingRecommendationCount || 0} hint="Hoạt động đang chờ" tone="blue" />
@@ -74,7 +74,7 @@ export default function DashboardPage() {
       <section className="grid gap-6 xl:grid-cols-[1.25fr_0.75fr]">
         <div className="card p-5 sm:p-6">
           <div className="mb-5 flex items-center justify-between">
-            <div><h2 className="section-title">Kỹ năng cần ưu tiên</h2><p className="text-sm text-slate-500">Mastery thấp nhất hiện tại</p></div>
+            <div><h2 className="section-title">Kỹ năng cần ưu tiên</h2><p className="text-sm text-slate-500">Mức độ thành thạo thấp nhất hiện tại</p></div>
             <Link className="text-sm font-semibold text-brand-700" to="/reviews">Ôn ngay →</Link>
           </div>
           {summary.weakestSkills?.length ? (

@@ -290,6 +290,8 @@ class CourseLearningServiceTest {
 
         assertThat(courseResponse.chapters().getFirst().lessons().getFirst().status())
                 .isEqualTo(LessonRoadmapStatus.AVAILABLE);
+        assertThat(courseResponse.chapters().getFirst().lessons().getFirst().statusLabel())
+                .isEqualTo("Sẵn sàng");
         assertThat(courseResponse.chapters().getFirst().lessons().get(1).status())
                 .isEqualTo(LessonRoadmapStatus.LOCKED_PREREQUISITE);
     }

@@ -258,7 +258,7 @@ public class CourseLearningService {
             label = "Đang học";
         } else {
             status = LessonRoadmapStatus.AVAILABLE;
-            label = "Có thể học";
+            label = "Sẵn sàng";
         }
         return new LessonRoadmapItemResponse(
                 lesson.getId(), lesson.getCode(), lesson.getTitle(), lesson.getDescription(), lesson.getOrderIndex(),

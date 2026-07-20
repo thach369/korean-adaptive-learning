@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, XCircle } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, LockKeyhole, Map, XCircle } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { completeRoadmapDay, getRoadmapQuestions, startRoadmapDay, submitMiniTest, submitRoadmapAnswer } from '../api/roadmapApi'
+import { completeRoadmapDay, getRoadmapQuestions, getSevenDayRoadmap, startRoadmapDay, submitMiniTest, submitRoadmapAnswer } from '../api/roadmapApi'
 import ErrorMessage from '../components/ErrorMessage'
 import Loading from '../components/Loading'
 import Modal from '../components/Modal'
 import QuestionRenderer from '../components/QuestionRenderer'
+import { getRoadmapDayAccess } from '../ux/learningUx'
 
 const minutesSince = (startedAt) => Math.max(1, Math.round((Date.now() - startedAt) / 60000))
 
@@ -17,12 +18,25 @@ export default function RoadmapDayPage() {
   const [answers, setAnswers] = useState({}); const [feedback, setFeedback] = useState({}); const [loading, setLoading] = useState(true)
   const [error, setError] = useState(''); const [saving, setSaving] = useState(false); const [confirmOpen, setConfirmOpen] = useState(false)
   const [result, setResult] = useState(null); const [secondsLeft, setSecondsLeft] = useState(20 * 60)
+  const [access, setAccess] = useState(null)
   const isMiniTest = dayNumber === 7
 
   useEffect(() => {
+    let active = true
     setLoading(true); setError(''); startedAt.current = Date.now()
-    startRoadmapDay(dayNumber).then(async loadedDay => { setDay(loadedDay); setQuestions(await getRoadmapQuestions(dayNumber)) })
-      .catch(err => setError(err.message)).finally(() => setLoading(false))
+    getSevenDayRoadmap()
+      .then(async overview => {
+        const dayAccess = getRoadmapDayAccess(overview, dayNumber)
+        if (!active) return
+        setAccess(dayAccess)
+        if (dayAccess.state !== 'ACCESSIBLE') return
+        const loadedDay = await startRoadmapDay(dayNumber)
+        const loadedQuestions = await getRoadmapQuestions(dayNumber)
+        if (active) { setDay(loadedDay); setQuestions(loadedQuestions) }
+      })
+      .catch(err => { if (active) setError(err.message) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
   }, [dayNumber])
 
   useEffect(() => {
@@ -32,6 +46,8 @@ export default function RoadmapDayPage() {
   }, [isMiniTest, result, loading])
 
   if (loading) return <Loading label={`Đang mở Ngày ${dayNumber}...`}/>
+  if (access?.state === 'LOCKED') return <LockedDayState dayNumber={dayNumber} prerequisite={access.prerequisiteDay}/>
+  if (access?.state === 'NOT_STARTED') return <RoadmapNotStartedState />
   if (error && !day) return <ErrorMessage message={error}/>
   if (!questions.length) return <div className="empty-state">Ngày này chưa có câu hỏi phù hợp.</div>
   const question = questions[index]
@@ -73,4 +89,26 @@ export default function RoadmapDayPage() {
     {isMiniTest && <nav aria-label="Danh sách câu hỏi Mini Test" className="card flex flex-wrap gap-2 p-4">{questions.map((item, questionIndex) => <button key={item.id} onClick={() => setIndex(questionIndex)} aria-label={`Đi đến câu ${questionIndex + 1}${answers[item.id] ? ', đã trả lời' : ', chưa trả lời'}`} className={`grid h-11 w-11 place-items-center rounded-xl font-black ${questionIndex === index ? 'bg-brand-600 text-white' : answers[item.id] ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{questionIndex + 1}</button>)}</nav>}
     <Modal open={confirmOpen} onClose={() => setConfirmOpen(false)} title="Xác nhận nộp Mini Test"><p className="text-slate-600">{unanswered ? `Bạn còn ${unanswered} câu chưa trả lời. Hãy hoàn thành trước khi nộp.` : 'Sau khi nộp, hệ thống mới hiển thị kết quả và lời giải.'}</p><div className="mt-6 flex flex-wrap justify-end gap-3"><button onClick={() => setConfirmOpen(false)} className="btn-secondary">{unanswered ? 'Quay lại làm tiếp' : 'Kiểm tra lại'}</button><button onClick={submitTest} disabled={unanswered > 0 || saving} className="btn-primary">Nộp bài</button></div></Modal>
   </div>
+}
+
+function LockedDayState({ dayNumber, prerequisite }) {
+  const prerequisitePath = prerequisite ? `/roadmap/days/${prerequisite.dayNumber}` : '/roadmap'
+  return <div className="mx-auto max-w-3xl">
+    <section className="card overflow-hidden text-center">
+      <div className="bg-gradient-to-br from-slate-800 to-brand-900 px-6 py-9 text-white sm:px-10">
+        <span className="mx-auto grid h-16 w-16 place-items-center rounded-3xl bg-white/10"><LockKeyhole size={30}/></span>
+        <p className="mt-5 text-xs font-bold uppercase tracking-[.2em] text-brand-100">Nội dung đang khóa</p>
+        <h1 className="mt-2 text-3xl font-black">Ngày {dayNumber} chưa được mở</h1>
+      </div>
+      <div className="p-6 sm:p-9">
+        <p className="text-slate-600">Hãy hoàn thành nhiệm vụ trước để tiếp tục đúng thứ tự của kế hoạch.</p>
+        {prerequisite && <div className="mx-auto mt-5 max-w-xl rounded-2xl bg-brand-50 p-5 text-left"><p className="text-xs font-bold uppercase tracking-widest text-brand-600">Cần hoàn thành</p><p className="mt-2 font-black text-ink">Ngày {prerequisite.dayNumber} — {prerequisite.title}</p></div>}
+        <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row"><Link className="btn-primary justify-center" to={prerequisitePath}>Tiếp tục Ngày {prerequisite?.dayNumber || 'trước'} <ArrowRight size={18}/></Link><Link className="btn-secondary justify-center" to="/roadmap"><Map size={18}/>Quay lại lộ trình</Link></div>
+      </div>
+    </section>
+  </div>
+}
+
+function RoadmapNotStartedState() {
+  return <div className="mx-auto max-w-3xl"><section className="card p-7 text-center sm:p-10"><Map className="mx-auto text-brand-600" size={38}/><h1 className="mt-5 text-2xl font-black text-ink">Bạn chưa bắt đầu lộ trình</h1><p className="mt-2 text-slate-600">Bắt đầu kế hoạch TOPIK I trong 7 ngày trước khi mở nội dung từng ngày.</p><Link className="btn-primary mt-6 justify-center" to="/roadmap">Bắt đầu lộ trình <ArrowRight size={18}/></Link></section></div>
 }
