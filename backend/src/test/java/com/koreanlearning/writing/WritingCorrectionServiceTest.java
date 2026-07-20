@@ -101,6 +101,7 @@ class WritingCorrectionServiceTest {
         assertThat(captor.getValue().skillId()).isEqualTo(4L);
         assertThat(captor.getValue().errorType()).isEqualTo(ErrorType.PARTICLE_ERROR);
         assertThat(captor.getValue().severity()).isEqualTo(ErrorSeverity.MEDIUM);
+        assertThat(captor.getValue().skillTags()).contains("WRITING", "GRAMMAR");
     }
 
     @Test

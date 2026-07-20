@@ -13,6 +13,7 @@ import com.koreanlearning.learnerprofile.LearnerProfileService;
 import com.koreanlearning.learnerprofile.CompetencyAssessmentService;
 import com.koreanlearning.learnerprofile.CompetencySkill;
 import com.koreanlearning.learnerprofile.dto.MasteryUpdateRequest;
+import com.koreanlearning.learnerprofile.SkillTagTaxonomy;
 import com.koreanlearning.skill.Skill;
 import com.koreanlearning.skill.SkillRepository;
 import com.koreanlearning.writing.dto.WritingCorrectionRequest;
@@ -81,6 +82,12 @@ public class WritingCorrectionService {
 
         ErrorEntryResponse errorEntry = null;
         if (result.analysisStatus() == WritingAnalysisStatus.ERROR_DETECTED) {
+            List<CompetencySkill> skillTags = SkillTagTaxonomy.normalize(
+                    CompetencySkill.WRITING.name(),
+                    skill == null ? null : skill.getType().name(),
+                    skill == null ? result.skillCode() : skill.getCode(),
+                    result.errorType().name()
+            );
             errorEntry = errorNotebookService.recordError(new CreateErrorEntryRequest(
                     request.userId(),
                     skill == null ? null : skill.getId(),
@@ -90,7 +97,11 @@ public class WritingCorrectionService {
                     result.correctedText(),
                     mapErrorType(result.errorType()),
                     result.explanationVi(),
-                    ErrorSeverity.MEDIUM
+                    ErrorSeverity.MEDIUM,
+                    null,
+                    null,
+                    SkillTagTaxonomy.toJson(skillTags),
+                    SkillTagTaxonomy.topicsToJson(result.skillCode(), result.errorType().name())
             ));
 
             if (skill != null) {

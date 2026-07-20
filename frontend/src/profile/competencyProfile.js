@@ -2,7 +2,10 @@ export function formatSkillScore(score) {
   return score == null ? 'Chưa đánh giá' : `${Math.round(score)}%`
 }
 
-export function assessmentLabel(status) {
+export function assessmentLabel(status, label) {
+  if (label) return label
+  if (status === 'INITIAL_DATA') return 'Dữ liệu ban đầu'
+  if (status === 'SUFFICIENT_DATA') return 'Đủ dữ liệu đánh giá'
   if (status === 'LOW_CONFIDENCE') return 'Dữ liệu ban đầu'
   if (status === 'ASSESSED') return 'Đủ dữ liệu'
   return 'Chưa đánh giá'

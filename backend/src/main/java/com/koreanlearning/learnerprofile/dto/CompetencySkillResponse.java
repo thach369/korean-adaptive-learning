@@ -2,7 +2,9 @@ package com.koreanlearning.learnerprofile.dto;
 
 import com.koreanlearning.learnerprofile.CompetencySkill;
 import com.koreanlearning.learnerprofile.SkillAssessmentStatus;
+import com.koreanlearning.learnerprofile.SkillDataStatus;
 import java.time.LocalDateTime;
+import java.util.List;
 
 public record CompetencySkillResponse(
         CompetencySkill skill,
@@ -13,6 +15,11 @@ public record CompetencySkillResponse(
         long evidenceCount,
         long correctCount,
         Double confidenceScore,
-        LocalDateTime lastPracticedAt
+        LocalDateTime lastPracticedAt,
+        SkillDataStatus dataStatus,
+        String dataStatusLabel,
+        String categoryLabel,
+        List<String> weakTopics,
+        List<RelatedSkillRecommendationResponse> relatedRecommendations
 ) {
 }

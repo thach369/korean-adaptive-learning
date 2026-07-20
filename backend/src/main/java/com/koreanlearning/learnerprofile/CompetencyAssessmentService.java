@@ -1,9 +1,16 @@
 package com.koreanlearning.learnerprofile;
 
 import com.koreanlearning.common.exception.BadRequestException;
+import com.koreanlearning.errornotebook.ErrorEntry;
+import com.koreanlearning.errornotebook.ErrorEntryRepository;
+import com.koreanlearning.errornotebook.ErrorStatus;
 import com.koreanlearning.learnerprofile.dto.CompetencyProfileResponse;
 import com.koreanlearning.learnerprofile.dto.CompetencySkillResponse;
 import com.koreanlearning.learnerprofile.dto.MasteryUpdateRequest;
+import com.koreanlearning.learnerprofile.dto.RelatedSkillRecommendationResponse;
+import com.koreanlearning.recommendation.Recommendation;
+import com.koreanlearning.recommendation.RecommendationRepository;
+import com.koreanlearning.recommendation.RecommendationStatus;
 import com.koreanlearning.skill.Skill;
 import com.koreanlearning.skill.SkillRepository;
 import java.math.BigDecimal;
@@ -23,21 +30,32 @@ public class CompetencyAssessmentService {
     private final SkillEvidenceRepository evidenceRepository;
     private final SkillRepository skillRepository;
     private final LearnerProfileService learnerProfileService;
+    private final ErrorEntryRepository errorEntryRepository;
+    private final RecommendationRepository recommendationRepository;
 
     public CompetencyAssessmentService(
             SkillEvidenceRepository evidenceRepository,
             SkillRepository skillRepository,
-            LearnerProfileService learnerProfileService
+            LearnerProfileService learnerProfileService,
+            ErrorEntryRepository errorEntryRepository,
+            RecommendationRepository recommendationRepository
     ) {
         this.evidenceRepository = evidenceRepository;
         this.skillRepository = skillRepository;
         this.learnerProfileService = learnerProfileService;
+        this.errorEntryRepository = errorEntryRepository;
+        this.recommendationRepository = recommendationRepository;
     }
 
     public CompetencyProfileResponse getProfile(Long userId) {
         List<SkillEvidence> evidence = evidenceRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        List<ErrorEntry> errors = errorEntryRepository.findByUserId(userId).stream()
+                .filter(error -> error.getStatus() != ErrorStatus.RESOLVED && error.getStatus() != ErrorStatus.IGNORED)
+                .toList();
+        List<Recommendation> recommendations = recommendationRepository
+                .findByUserIdAndStatusOrderByPriorityScoreDesc(userId, RecommendationStatus.PENDING);
         List<CompetencySkillResponse> all = Arrays.stream(CompetencySkill.values())
-                .map(skill -> summarize(skill, evidence))
+                .map(skill -> summarize(skill, evidence, errors, recommendations))
                 .toList();
         List<CompetencySkillResponse> primary = all.stream()
                 .filter(item -> item.category().equals("PRIMARY"))
@@ -72,11 +90,22 @@ public class CompetencyAssessmentService {
         ), weight);
     }
 
-    private CompetencySkillResponse summarize(CompetencySkill competency, List<SkillEvidence> allEvidence) {
+    private CompetencySkillResponse summarize(
+            CompetencySkill competency,
+            List<SkillEvidence> allEvidence,
+            List<ErrorEntry> errors,
+            List<Recommendation> recommendations
+    ) {
+        List<String> weakTopics = weakTopics(competency, errors);
+        List<RelatedSkillRecommendationResponse> relatedRecommendations = relatedRecommendations(
+                competency, recommendations
+        );
         if (competency == CompetencySkill.SPEAKING) {
             return new CompetencySkillResponse(
                     competency, competency.displayName(), competency.category(), null,
-                    SkillAssessmentStatus.NOT_ASSESSED, 0, 0, null, null
+                    SkillAssessmentStatus.NOT_ASSESSED, 0, 0, null, null,
+                    SkillDataStatus.NOT_ASSESSED, SkillDataStatus.NOT_ASSESSED.displayName(),
+                    categoryLabel(competency), weakTopics, relatedRecommendations
             );
         }
         List<SkillEvidence> matching = allEvidence.stream()
@@ -86,7 +115,9 @@ public class CompetencyAssessmentService {
         if (matching.isEmpty()) {
             return new CompetencySkillResponse(
                     competency, competency.displayName(), competency.category(), null,
-                    SkillAssessmentStatus.NOT_ASSESSED, 0, 0, null, null
+                    SkillAssessmentStatus.NOT_ASSESSED, 0, 0, null, null,
+                    SkillDataStatus.NOT_ASSESSED, SkillDataStatus.NOT_ASSESSED.displayName(),
+                    categoryLabel(competency), weakTopics, relatedRecommendations
             );
         }
         double totalWeight = matching.stream().mapToDouble(this::weight).sum();
@@ -105,10 +136,73 @@ public class CompetencyAssessmentService {
         SkillAssessmentStatus status = matching.size() < ASSESSED_EVIDENCE_THRESHOLD
                 ? SkillAssessmentStatus.LOW_CONFIDENCE
                 : SkillAssessmentStatus.ASSESSED;
+        SkillDataStatus dataStatus = matching.size() < ASSESSED_EVIDENCE_THRESHOLD
+                ? SkillDataStatus.INITIAL_DATA
+                : SkillDataStatus.SUFFICIENT_DATA;
         return new CompetencySkillResponse(
                 competency, competency.displayName(), competency.category(), score,
-                status, matching.size(), correctCount, confidence, lastPracticed
+                status, matching.size(), correctCount, confidence, lastPracticed,
+                dataStatus, dataStatus.displayName(), categoryLabel(competency),
+                weakTopics, relatedRecommendations
         );
+    }
+
+    private List<String> weakTopics(CompetencySkill competency, List<ErrorEntry> errors) {
+        return errors.stream()
+                .filter(error -> belongsTo(competency, error))
+                .flatMap(error -> {
+                    List<String> topics = SkillTagTaxonomy.readJsonStrings(error.getTopicTags());
+                    if (!topics.isEmpty()) return topics.stream();
+                    return error.getSkill() == null
+                            ? java.util.stream.Stream.empty()
+                            : java.util.stream.Stream.of(error.getSkill().getNameVi());
+                })
+                .filter(value -> value != null && !value.isBlank())
+                .distinct()
+                .limit(3)
+                .toList();
+    }
+
+    private boolean belongsTo(CompetencySkill competency, ErrorEntry error) {
+        if (SkillTagTaxonomy.normalize(error.getSkillTags()).contains(competency)) return true;
+        return error.getSkill() != null
+                && CompetencySkill.fromTag(error.getSkill().getType().name()).orElse(null) == competency;
+    }
+
+    private List<RelatedSkillRecommendationResponse> relatedRecommendations(
+            CompetencySkill competency,
+            List<Recommendation> recommendations
+    ) {
+        return recommendations.stream()
+                .filter(item -> item.getSkill() != null)
+                .filter(item -> CompetencySkill.fromTag(item.getSkill().getType().name()).orElse(null) == competency)
+                .limit(3)
+                .map(item -> new RelatedSkillRecommendationResponse(
+                        item.getId(), recommendationTitle(item), item.getReasonText(), actionPath(item)
+                ))
+                .toList();
+    }
+
+    private String recommendationTitle(Recommendation recommendation) {
+        return switch (recommendation.getType()) {
+            case LEARN_SKILL -> "Học kỹ năng " + recommendation.getSkill().getNameVi();
+            case REVIEW_SKILL -> "Ôn lại " + recommendation.getSkill().getNameVi();
+            case PRACTICE_ERROR -> "Luyện lỗi liên quan";
+            case TAKE_QUIZ -> "Làm bài luyện thích nghi";
+            case STUDY_LESSON -> "Học bài được đề xuất";
+        };
+    }
+
+    private String actionPath(Recommendation recommendation) {
+        return switch (recommendation.getTargetType()) {
+            case LESSON -> recommendation.getTargetId() == null ? "/roadmap" : "/lessons/" + recommendation.getTargetId();
+            case ERROR_ENTRY -> "/errors";
+            case QUIZ, QUESTION, SKILL -> "/review";
+        };
+    }
+
+    private String categoryLabel(CompetencySkill competency) {
+        return "PRIMARY".equals(competency.category()) ? "Kỹ năng chính" : "Năng lực nền tảng";
     }
 
     private double weight(SkillEvidence evidence) {

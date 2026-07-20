@@ -135,11 +135,14 @@ function SkillCard({ skill, compact = false }) {
   const Icon = meta.icon
   const score = skill.score
   const speaking = skill.skill === 'SPEAKING'
+  const statusLabel = assessmentLabel(skill.dataStatus || skill.status, skill.dataStatusLabel)
+  const sufficientData = skill.dataStatus === 'SUFFICIENT_DATA' || skill.status === 'ASSESSED'
   return <article className="card-interactive p-5">
-    <div className="flex items-start justify-between gap-3"><span className={`grid h-11 w-11 place-items-center rounded-2xl ${meta.tone}`}><Icon size={21} /></span><span className={`badge ${skill.status === 'ASSESSED' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{assessmentLabel(skill.status)}</span></div>
+    <div className="flex items-start justify-between gap-3"><span className={`grid h-11 w-11 place-items-center rounded-2xl ${meta.tone}`}><Icon size={21} /></span><span className={`badge ${sufficientData ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{statusLabel}</span></div>
     <h3 className="mt-4 text-lg font-black text-ink">{skill.displayName}</h3><p className={`${score == null ? 'text-xl' : 'text-3xl'} mt-1 font-black text-brand-700`}>{formatSkillScore(score)}</p>
     {score != null && <div className="mt-3 progress-track" aria-label={`${skill.displayName}: ${Math.round(score)} phần trăm`}><div className="progress-fill" style={{ width: `${score}%` }} /></div>}
-    <p className="mt-3 text-xs leading-5 text-slate-500">{speaking ? 'Hoạt động nói hiện là tự luyện, chưa tạo điểm đánh giá.' : skill.evidenceCount ? `${skill.evidenceCount} lượt đã được dùng để đánh giá · ${assessmentLabel(skill.status)}` : 'Chưa có hoạt động được chấm điểm.'}</p>
+    <p className="mt-3 text-xs leading-5 text-slate-500">{speaking ? 'Hoạt động nói hiện là tự luyện, chưa tạo điểm đánh giá.' : skill.evidenceCount ? `${skill.evidenceCount} lượt đã được dùng để đánh giá · ${statusLabel}` : 'Chưa có hoạt động được chấm điểm.'}</p>
+    {!!skill.weakTopics?.length && <p className="mt-2 text-xs font-semibold text-amber-700">Cần ưu tiên: {skill.weakTopics.join(', ')}</p>}
     {!compact && <Link className="mt-4 inline-flex min-h-11 items-center gap-1 text-sm font-bold text-brand-700" to={meta.path}>{meta.action} <ArrowRight size={15} /></Link>}
   </article>
 }

@@ -13,6 +13,7 @@ import com.koreanlearning.learnerprofile.CompetencyAssessmentService;
 import com.koreanlearning.learnerprofile.CompetencySkill;
 import com.koreanlearning.learnerprofile.LearnerSkillProfile;
 import com.koreanlearning.learnerprofile.LearnerSkillProfileRepository;
+import com.koreanlearning.learnerprofile.SkillTagTaxonomy;
 import com.koreanlearning.learnerprofile.dto.LearnerSkillProfileResponse;
 import com.koreanlearning.learnerprofile.dto.MasteryUpdateRequest;
 import com.koreanlearning.question.Question;
@@ -143,25 +144,46 @@ public class QuizService {
                         false
                 )))
                 .toList();
-        questionSkills.forEach(questionSkill -> CompetencySkill.fromTag(questionSkill.getSkill().getType().name())
-                .ifPresent(competency -> competencyAssessmentService.recordEvidence(
+        questionSkills.stream()
+                .flatMap(questionSkill -> CompetencySkill.fromTag(questionSkill.getSkill().getType().name()).stream()
+                        .map(competency -> java.util.Map.entry(
+                                competency,
+                                questionSkill.getWeight() == null ? 1.0 : questionSkill.getWeight()
+                        )))
+                .collect(java.util.stream.Collectors.toMap(
+                        java.util.Map.Entry::getKey,
+                        java.util.Map.Entry::getValue,
+                        Double::sum
+                ))
+                .forEach((competency, weight) -> competencyAssessmentService.recordEvidence(
                         session.getUserId(), competency, EvidenceSourceType.QUIZ, savedItem.getId(), correct,
-                        question.getDifficultyLevel(), Math.min(1.0,
-                                questionSkill.getWeight() == null ? 1.0 : questionSkill.getWeight())
-                )));
+                        question.getDifficultyLevel(), Math.min(1.0, weight)
+                ));
 
         if (!correct) {
-            questionSkills.forEach(questionSkill -> errorNotebookService.recordError(new CreateErrorEntryRequest(
+            QuestionSkill representative = questionSkills.stream()
+                    .filter(questionSkill -> questionSkill.getSkill().getType().name().equals("GRAMMAR"))
+                    .findFirst()
+                    .orElse(questionSkills.isEmpty() ? null : questionSkills.get(0));
+            List<CompetencySkill> tags = SkillTagTaxonomy.normalize(questionSkills.stream()
+                    .flatMap(questionSkill -> java.util.stream.Stream.of(
+                            questionSkill.getSkill().getType().name(), questionSkill.getSkill().getCode()))
+                    .toArray(String[]::new));
+            errorNotebookService.recordError(new CreateErrorEntryRequest(
                     session.getUserId(),
-                    questionSkill.getSkill().getId(),
+                    representative == null ? null : representative.getSkill().getId(),
                     ErrorSourceType.QUIZ,
                     savedItem.getId(),
                     question.getContent(),
                     question.getCorrectAnswer(),
-                    ErrorType.UNKNOWN,
+                    resolveErrorType(questionSkills),
                     question.getExplanation(),
-                    ErrorSeverity.MEDIUM
-            )));
+                    ErrorSeverity.MEDIUM,
+                    null,
+                    null,
+                    SkillTagTaxonomy.toJson(tags),
+                    SkillTagTaxonomy.topicsToJson(question.getCode())
+            ));
         }
 
         return new QuizAnswerResultResponse(
@@ -173,6 +195,20 @@ public class QuizService {
                 updatedProfiles,
                 correct ? "Correct answer." : "Incorrect answer."
         );
+    }
+
+    private ErrorType resolveErrorType(List<QuestionSkill> questionSkills) {
+        String searchable = questionSkills.stream()
+                .flatMap(item -> java.util.stream.Stream.of(
+                        item.getSkill().getCode(), item.getSkill().getType().name()))
+                .collect(java.util.stream.Collectors.joining(" "))
+                .toLowerCase(Locale.ROOT);
+        if (searchable.contains("particle")) return ErrorType.PARTICLE_ERROR;
+        if (searchable.contains("grammar")) return ErrorType.GRAMMAR_ERROR;
+        if (searchable.contains("vocabulary")) return ErrorType.VOCABULARY_ERROR;
+        if (searchable.contains("listening")) return ErrorType.LISTENING_ERROR;
+        if (searchable.contains("reading")) return ErrorType.READING_ERROR;
+        return ErrorType.UNKNOWN;
     }
 
     @Transactional

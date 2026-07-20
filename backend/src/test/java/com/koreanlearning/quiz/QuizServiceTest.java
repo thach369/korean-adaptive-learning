@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 import com.koreanlearning.common.exception.BadRequestException;
@@ -38,6 +39,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
@@ -188,16 +190,26 @@ class QuizServiceTest {
         Question question = question(1L, "q1", 2, "B");
         QuizSessionItem item = item(501L, session, question, null);
         Skill skill = skill(4L, "particle_e_eseo");
+        Skill readingSkill = skill(5L, "competency_reading", SkillType.READING);
         when(sessionRepository.findById(100L)).thenReturn(Optional.of(session));
         when(questionRepository.findById(1L)).thenReturn(Optional.of(question));
         when(itemRepository.findBySessionIdAndQuestionId(100L, 1L)).thenReturn(Optional.of(item));
         when(itemRepository.save(any(QuizSessionItem.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(questionSkillRepository.findAllByQuestionIdOrderByIdAsc(1L)).thenReturn(List.of(questionSkill(question, skill)));
-        when(learnerProfileService.updateMastery(any(MasteryUpdateRequest.class))).thenReturn(profileResponse(skill));
+        when(questionSkillRepository.findAllByQuestionIdOrderByIdAsc(1L)).thenReturn(List.of(
+                questionSkill(question, skill), questionSkill(question, readingSkill)
+        ));
+        when(learnerProfileService.updateMastery(any(MasteryUpdateRequest.class))).thenAnswer(invocation -> {
+            MasteryUpdateRequest request = invocation.getArgument(0);
+            return profileResponse(request.skillId().equals(skill.getId()) ? skill : readingSkill);
+        });
 
         quizService.submitAnswer(100L, new SubmitQuizAnswerRequest(1L, "A", 12, false));
 
-        verify(errorNotebookService).recordError(any(CreateErrorEntryRequest.class));
+        ArgumentCaptor<CreateErrorEntryRequest> captor = ArgumentCaptor.forClass(CreateErrorEntryRequest.class);
+        verify(errorNotebookService, times(1)).recordError(captor.capture());
+        assertThat(captor.getValue().skillTags()).contains("GRAMMAR", "READING");
+        assertThat(captor.getValue().errorType())
+                .isEqualTo(com.koreanlearning.errornotebook.ErrorType.PARTICLE_ERROR);
     }
 
     @Test
@@ -319,7 +331,11 @@ class QuizServiceTest {
     }
 
     private Skill skill(Long id, String code) {
-        Skill skill = new Skill(code, code, null, null, SkillType.GRAMMAR, 1, true);
+        return skill(id, code, SkillType.GRAMMAR);
+    }
+
+    private Skill skill(Long id, String code, SkillType type) {
+        Skill skill = new Skill(code, code, null, null, type, 1, true);
         skill.setId(id);
         skill.setCreatedAt(Instant.parse("2026-07-16T00:00:00Z"));
         skill.setUpdatedAt(Instant.parse("2026-07-16T00:00:00Z"));

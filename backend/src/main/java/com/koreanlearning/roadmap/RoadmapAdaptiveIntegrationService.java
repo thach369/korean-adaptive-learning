@@ -7,6 +7,7 @@ import com.koreanlearning.errornotebook.ErrorType;
 import com.koreanlearning.errornotebook.dto.CreateErrorEntryRequest;
 import com.koreanlearning.recommendation.RecommendationService;
 import com.koreanlearning.recommendation.dto.GenerateRecommendationRequest;
+import com.koreanlearning.learnerprofile.SkillTagTaxonomy;
 import com.koreanlearning.skill.SkillRepository;
 import java.util.Locale;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,10 @@ public class RoadmapAdaptiveIntegrationService {
 
     public void recordWrongAnswer(Long userId, RoadmapQuestion question, String selectedAnswer) {
         Long skillId = resolveSkillId(question);
+        var skillTags = SkillTagTaxonomy.normalize(
+                question.getSkillTags(), question.getSkill(), question.getTags(),
+                question.getSection() == null ? null : question.getSection().name()
+        );
         errorNotebookService.recordError(new CreateErrorEntryRequest(
                 userId,
                 skillId,
@@ -44,7 +49,11 @@ public class RoadmapAdaptiveIntegrationService {
                 question.getExplanation(),
                 question.getDifficulty() != null && question.getDifficulty() >= 3
                         ? ErrorSeverity.HIGH
-                        : ErrorSeverity.MEDIUM
+                        : ErrorSeverity.MEDIUM,
+                null,
+                null,
+                SkillTagTaxonomy.toJson(skillTags),
+                SkillTagTaxonomy.topicsToJson(question.getCode(), question.getTags())
         ));
     }
 

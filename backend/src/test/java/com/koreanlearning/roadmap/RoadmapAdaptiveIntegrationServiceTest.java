@@ -40,6 +40,7 @@ class RoadmapAdaptiveIntegrationServiceTest {
         when(question.getCorrectAnswer()).thenReturn("에");
         when(question.getExplanation()).thenReturn("Đích đến dùng 에.");
         when(question.getTags()).thenReturn("particle,e");
+        when(question.getSkillTags()).thenReturn("[{\"skill\":\"vocabulary\"}]");
         when(question.getSkill()).thenReturn("Ngữ pháp");
         when(question.getDifficulty()).thenReturn(2);
         when(skill.getId()).thenReturn(4L);
@@ -53,6 +54,7 @@ class RoadmapAdaptiveIntegrationServiceTest {
                         && request.sourceType() == ErrorSourceType.ROADMAP
                         && request.sourceId().equals(12L)
                         && request.errorType() == ErrorType.PARTICLE_ERROR
+                        && request.skillTags().contains("GRAMMAR")
                         && request.correctedText().equals("에")
         ));
     }

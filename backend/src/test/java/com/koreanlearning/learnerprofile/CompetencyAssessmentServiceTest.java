@@ -5,11 +5,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import com.koreanlearning.common.exception.BadRequestException;
+import com.koreanlearning.errornotebook.ErrorEntryRepository;
+import com.koreanlearning.errornotebook.ErrorEntry;
+import com.koreanlearning.errornotebook.ErrorSeverity;
+import com.koreanlearning.errornotebook.ErrorSourceType;
+import com.koreanlearning.errornotebook.ErrorStatus;
+import com.koreanlearning.errornotebook.ErrorType;
 import com.koreanlearning.learnerprofile.dto.CompetencyProfileResponse;
 import com.koreanlearning.learnerprofile.dto.CompetencySkillResponse;
 import com.koreanlearning.skill.Skill;
 import com.koreanlearning.skill.SkillRepository;
 import com.koreanlearning.skill.SkillType;
+import com.koreanlearning.recommendation.RecommendationRepository;
+import com.koreanlearning.recommendation.Recommendation;
+import com.koreanlearning.recommendation.RecommendationTargetType;
+import com.koreanlearning.recommendation.RecommendationType;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,11 +34,16 @@ class CompetencyAssessmentServiceTest {
     @Mock SkillEvidenceRepository evidenceRepository;
     @Mock SkillRepository skillRepository;
     @Mock LearnerProfileService learnerProfileService;
+    @Mock ErrorEntryRepository errorEntryRepository;
+    @Mock RecommendationRepository recommendationRepository;
     CompetencyAssessmentService service;
 
     @BeforeEach
     void setUp() {
-        service = new CompetencyAssessmentService(evidenceRepository, skillRepository, learnerProfileService);
+        service = new CompetencyAssessmentService(
+                evidenceRepository, skillRepository, learnerProfileService,
+                errorEntryRepository, recommendationRepository
+        );
     }
 
     @Test
@@ -41,6 +56,7 @@ class CompetencyAssessmentServiceTest {
                 .allSatisfy(skill -> {
                     assertThat(skill.score()).isNull();
                     assertThat(skill.status()).isEqualTo(SkillAssessmentStatus.NOT_ASSESSED);
+                    assertThat(skill.dataStatus()).isEqualTo(SkillDataStatus.NOT_ASSESSED);
                     assertThat(skill.evidenceCount()).isZero();
                 });
         assertThat(profile.radarAvailable()).isFalse();
@@ -60,6 +76,7 @@ class CompetencyAssessmentServiceTest {
         assertThat(result.evidenceCount()).isEqualTo(2);
         assertThat(result.correctCount()).isEqualTo(1);
         assertThat(result.status()).isEqualTo(SkillAssessmentStatus.LOW_CONFIDENCE);
+        assertThat(result.dataStatus()).isEqualTo(SkillDataStatus.INITIAL_DATA);
         assertThat(result.confidenceScore()).isEqualTo(40.0);
     }
 
@@ -72,8 +89,9 @@ class CompetencyAssessmentServiceTest {
                 evidence(reading, false, 1.0, LocalDateTime.now())
         ));
 
-        assertThat(find(service.getProfile(10L), CompetencySkill.READING).status())
-                .isEqualTo(SkillAssessmentStatus.ASSESSED);
+        CompetencySkillResponse result = find(service.getProfile(10L), CompetencySkill.READING);
+        assertThat(result.status()).isEqualTo(SkillAssessmentStatus.ASSESSED);
+        assertThat(result.dataStatus()).isEqualTo(SkillDataStatus.SUFFICIENT_DATA);
     }
 
     @Test
@@ -102,6 +120,39 @@ class CompetencyAssessmentServiceTest {
         assertThat(result.score()).isNull();
         assertThat(result.status()).isEqualTo(SkillAssessmentStatus.NOT_ASSESSED);
         assertThat(result.evidenceCount()).isZero();
+    }
+
+    @Test
+    void profileIncludesWeakTopicsAndLearnerFriendlyRecommendations() {
+        Skill grammar = skill(4L, "particle_e_eseo", SkillType.GRAMMAR);
+        ErrorEntry error = new ErrorEntry(
+                10L, grammar, ErrorSourceType.QUIZ, 20L, "학교에 공부해요",
+                "학교에서 공부해요", ErrorType.PARTICLE_ERROR, "Phân biệt 에 và 에서", ErrorSeverity.MEDIUM
+        );
+        error.setStatus(ErrorStatus.NEED_REVIEW);
+        error.setSkillTags("[\"GRAMMAR\"]");
+        error.setTopicTags("[\"Trợ từ 에/에서\"]");
+        Recommendation recommendation = new Recommendation(
+                10L, RecommendationType.REVIEW_SKILL, RecommendationTargetType.SKILL,
+                grammar.getId(), grammar, 90.0, 80.0, 20.0, 70.0, 30.0, 100.0, 0.0,
+                "Bạn thường nhầm trợ từ chỉ địa điểm."
+        );
+        recommendation.setId(30L);
+        when(evidenceRepository.findByUserIdOrderByCreatedAtDesc(10L)).thenReturn(List.of());
+        when(errorEntryRepository.findByUserId(10L)).thenReturn(List.of(error));
+        when(recommendationRepository.findByUserIdAndStatusOrderByPriorityScoreDesc(
+                10L, com.koreanlearning.recommendation.RecommendationStatus.PENDING
+        )).thenReturn(List.of(recommendation));
+
+        CompetencySkillResponse grammarResult = find(service.getProfile(10L), CompetencySkill.GRAMMAR);
+
+        assertThat(grammarResult.score()).isNull();
+        assertThat(grammarResult.weakTopics()).containsExactly("Trợ từ 에/에서");
+        assertThat(grammarResult.relatedRecommendations()).singleElement()
+                .satisfies(item -> {
+                    assertThat(item.title()).contains("Ôn lại");
+                    assertThat(item.actionPath()).isEqualTo("/review");
+                });
     }
 
     @Test
