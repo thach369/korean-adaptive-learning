@@ -77,6 +77,34 @@ class CompetencyAssessmentServiceTest {
     }
 
     @Test
+    void radarIsAvailableWhenAtLeastTwoPrimarySkillsHaveEvidence() {
+        Skill listening = skill(1L, "competency_listening", SkillType.LISTENING);
+        Skill reading = skill(2L, "competency_reading", SkillType.READING);
+        when(evidenceRepository.findByUserIdOrderByCreatedAtDesc(10L)).thenReturn(List.of(
+                evidence(listening, true, 1.0, LocalDateTime.now()),
+                evidence(reading, false, 1.0, LocalDateTime.now())
+        ));
+
+        CompetencyProfileResponse profile = service.getProfile(10L);
+
+        assertThat(profile.radarAvailable()).isTrue();
+    }
+
+    @Test
+    void speakingPracticeDoesNotCreateAnAssessmentScore() {
+        Skill speaking = skill(3L, "competency_speaking", SkillType.SPEAKING);
+        when(evidenceRepository.findByUserIdOrderByCreatedAtDesc(10L)).thenReturn(List.of(
+                evidence(speaking, true, 1.0, LocalDateTime.now())
+        ));
+
+        CompetencySkillResponse result = find(service.getProfile(10L), CompetencySkill.SPEAKING);
+
+        assertThat(result.score()).isNull();
+        assertThat(result.status()).isEqualTo(SkillAssessmentStatus.NOT_ASSESSED);
+        assertThat(result.evidenceCount()).isZero();
+    }
+
+    @Test
     void invalidEvidenceWeightIsRejected() {
         assertThatThrownBy(() -> service.recordEvidence(
                 10L, CompetencySkill.GRAMMAR, EvidenceSourceType.LESSON, 1L, true, 1, 1.5

@@ -45,7 +45,7 @@ public class CompetencyAssessmentService {
         List<CompetencySkillResponse> foundation = all.stream()
                 .filter(item -> item.category().equals("FOUNDATION"))
                 .toList();
-        boolean radarAvailable = primary.stream().allMatch(item -> item.score() != null);
+        boolean radarAvailable = primary.stream().filter(item -> item.score() != null).count() >= 2;
         return new CompetencyProfileResponse(primary, foundation, radarAvailable);
     }
 
@@ -73,6 +73,12 @@ public class CompetencyAssessmentService {
     }
 
     private CompetencySkillResponse summarize(CompetencySkill competency, List<SkillEvidence> allEvidence) {
+        if (competency == CompetencySkill.SPEAKING) {
+            return new CompetencySkillResponse(
+                    competency, competency.displayName(), competency.category(), null,
+                    SkillAssessmentStatus.NOT_ASSESSED, 0, 0, null, null
+            );
+        }
         List<SkillEvidence> matching = allEvidence.stream()
                 .filter(item -> item.getSkill() != null)
                 .filter(item -> competency.skillCode().equals(item.getSkill().getCode()))
