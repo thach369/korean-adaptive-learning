@@ -41,19 +41,25 @@ public class RecommendationService {
     private final ErrorEntryRepository errorEntryRepository;
     private final SkillPrerequisiteRepository skillPrerequisiteRepository;
     private final LearningGoalRepository learningGoalRepository;
+    private final RecommendationActivityService activityService;
+    private final RecommendationActionResolver actionResolver;
 
     public RecommendationService(
             RecommendationRepository recommendationRepository,
             LearnerSkillProfileRepository learnerSkillProfileRepository,
             ErrorEntryRepository errorEntryRepository,
             SkillPrerequisiteRepository skillPrerequisiteRepository,
-            LearningGoalRepository learningGoalRepository
+            LearningGoalRepository learningGoalRepository,
+            RecommendationActivityService activityService,
+            RecommendationActionResolver actionResolver
     ) {
         this.recommendationRepository = recommendationRepository;
         this.learnerSkillProfileRepository = learnerSkillProfileRepository;
         this.errorEntryRepository = errorEntryRepository;
         this.skillPrerequisiteRepository = skillPrerequisiteRepository;
         this.learningGoalRepository = learningGoalRepository;
+        this.activityService = activityService;
+        this.actionResolver = actionResolver;
     }
 
     @Transactional
@@ -66,6 +72,7 @@ public class RecommendationService {
         List<LearnerSkillProfile> profiles = learnerSkillProfileRepository.findByUserId(request.userId());
         profiles.stream()
                 .filter(this::needsRecommendation)
+                .filter(profile -> activityService.isAvailable(profile.getSkill()))
                 .forEach(profile -> candidates.add(buildSkillRecommendation(
                         request.userId(), profile, availableMinutes, activeGoal
                 )));
@@ -74,7 +81,7 @@ public class RecommendationService {
                 request.userId(),
                 ErrorStatus.NEED_REVIEW
         );
-        errors.forEach(error -> candidates.add(buildErrorRecommendation(
+        errors.stream().filter(activityService::isAvailable).forEach(error -> candidates.add(buildErrorRecommendation(
                 request.userId(),
                 error,
                 availableMinutes,
@@ -103,6 +110,7 @@ public class RecommendationService {
 
     public List<RecommendationResponse> getPendingRecommendationsByUser(Long userId) {
         return recommendationRepository.findByUserIdAndStatusOrderByPriorityScoreDesc(userId, RecommendationStatus.PENDING).stream()
+                .filter(activityService::isAvailable)
                 .map(this::toResponse)
                 .toList();
     }
@@ -371,6 +379,7 @@ public class RecommendationService {
 
     private RecommendationResponse toResponse(Recommendation recommendation) {
         Skill skill = recommendation.getSkill();
+        RecommendationActionResolver.RecommendationAction action = actionResolver.resolve(recommendation);
         return new RecommendationResponse(
                 recommendation.getId(),
                 recommendation.getUserId(),
@@ -388,23 +397,13 @@ public class RecommendationService {
                 recommendation.getTimeFit(),
                 recommendation.getRecentPracticePenalty(),
                 recommendation.getReasonText(),
-                actionLabel(recommendation),
-                actionPath(recommendation),
-                recommendation.getType() == RecommendationType.PRACTICE_ERROR ? 10 : 15,
+                action.label(),
+                action.path(),
+                action.estimatedMinutes(),
                 recommendation.getStatus(),
                 recommendation.getCreatedAt(),
                 recommendation.getUpdatedAt()
         );
-    }
-
-    private String actionLabel(Recommendation recommendation) {
-        return recommendation.getType() == RecommendationType.PRACTICE_ERROR
-                ? "Luyện lỗi này"
-                : "Luyện ngay";
-    }
-
-    private String actionPath(Recommendation recommendation) {
-        return "/practice/session?source=recommendation&recommendationId=" + recommendation.getId();
     }
 
     private double valueOrDefault(Double value, double defaultValue) {

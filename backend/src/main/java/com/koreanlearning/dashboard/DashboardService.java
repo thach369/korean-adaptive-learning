@@ -13,12 +13,16 @@ import com.koreanlearning.errornotebook.ErrorStatus;
 import com.koreanlearning.learnerprofile.LearnerSkillProfile;
 import com.koreanlearning.learnerprofile.LearnerSkillProfileRepository;
 import com.koreanlearning.recommendation.Recommendation;
+import com.koreanlearning.recommendation.RecommendationActionResolver;
+import com.koreanlearning.recommendation.RecommendationActivityService;
 import com.koreanlearning.recommendation.RecommendationRepository;
 import com.koreanlearning.recommendation.RecommendationStatus;
 import com.koreanlearning.skill.Skill;
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DashboardService {
 
     private static final int SUMMARY_LIMIT = 5;
+    private static final int TODAY_PLAN_LIMIT = 3;
     private static final String EMPTY_PLAN_MESSAGE =
             "Bạn chưa có kế hoạch hôm nay. Hãy tạo kế hoạch dựa trên thời gian học của bạn.";
     private static final String AVAILABLE_PLAN_MESSAGE = "Kế hoạch học hôm nay đã sẵn sàng.";
@@ -34,15 +39,21 @@ public class DashboardService {
     private final LearnerSkillProfileRepository profileRepository;
     private final ErrorEntryRepository errorEntryRepository;
     private final RecommendationRepository recommendationRepository;
+    private final RecommendationActivityService activityService;
+    private final RecommendationActionResolver actionResolver;
 
     public DashboardService(
             LearnerSkillProfileRepository profileRepository,
             ErrorEntryRepository errorEntryRepository,
-            RecommendationRepository recommendationRepository
+            RecommendationRepository recommendationRepository,
+            RecommendationActivityService activityService,
+            RecommendationActionResolver actionResolver
     ) {
         this.profileRepository = profileRepository;
         this.errorEntryRepository = errorEntryRepository;
         this.recommendationRepository = recommendationRepository;
+        this.activityService = activityService;
+        this.actionResolver = actionResolver;
     }
 
     public DashboardSummaryResponse getDashboardSummary(Long userId) {
@@ -62,8 +73,9 @@ public class DashboardService {
 
         List<RecommendationSummaryItem> latestRecommendations = recommendations.stream()
                 .filter(item -> item.getStatus() == RecommendationStatus.PENDING)
+                .filter(activityService::isAvailable)
                 .sorted(recommendationPriorityComparator())
-                .limit(SUMMARY_LIMIT)
+                .limit(TODAY_PLAN_LIMIT)
                 .map(this::toRecommendationItem)
                 .toList();
 
@@ -76,7 +88,10 @@ public class DashboardService {
                 sortSkills(assessmentProfiles, false, SUMMARY_LIMIT),
                 errors.stream().filter(this::isPendingError).count(),
                 errors.stream().filter(error -> error.getSeverity() == ErrorSeverity.HIGH).count(),
-                recommendations.stream().filter(item -> item.getStatus() == RecommendationStatus.PENDING).count(),
+                recommendations.stream()
+                        .filter(item -> item.getStatus() == RecommendationStatus.PENDING)
+                        .filter(activityService::isAvailable)
+                        .count(),
                 latestRecommendations,
                 sortErrors(errors.stream().filter(this::isPendingError).toList(), SUMMARY_LIMIT)
         );
@@ -122,8 +137,9 @@ public class DashboardService {
                 .findByUserIdAndStatusOrderByPriorityScoreDesc(userId, RecommendationStatus.PENDING)
                 .stream()
                 .filter(item -> item.getStatus() == RecommendationStatus.PENDING)
+                .filter(activityService::isAvailable)
                 .sorted(recommendationPriorityComparator())
-                .limit(SUMMARY_LIMIT)
+                .limit(TODAY_PLAN_LIMIT)
                 .map(this::toRecommendationItem)
                 .toList();
         return new TodayPlanResponse(
@@ -152,11 +168,14 @@ public class DashboardService {
     }
 
     private List<ErrorSummaryItem> sortErrors(List<ErrorEntry> errors, int limit) {
-        return errors.stream()
+        LinkedHashMap<String, ErrorEntry> unique = new LinkedHashMap<>();
+        errors.stream()
                 .sorted(Comparator.comparing(
                         ErrorEntry::getLastOccurredAt,
                         Comparator.nullsLast(Comparator.reverseOrder())
                 ))
+                .forEach(error -> unique.putIfAbsent(errorIdentity(error), error));
+        return unique.values().stream()
                 .limit(limit)
                 .map(this::toErrorItem)
                 .toList();
@@ -220,6 +239,7 @@ public class DashboardService {
 
     private RecommendationSummaryItem toRecommendationItem(Recommendation recommendation) {
         Skill skill = recommendation.getSkill();
+        RecommendationActionResolver.RecommendationAction action = actionResolver.resolve(recommendation);
         return new RecommendationSummaryItem(
                 recommendation.getId(),
                 recommendation.getType(),
@@ -230,9 +250,9 @@ public class DashboardService {
                 skill == null ? null : skill.getNameVi(),
                 recommendation.getPriorityScore(),
                 recommendation.getReasonText(),
-                recommendationActionLabel(recommendation),
-                recommendationActionPath(recommendation),
-                recommendation.getType() == com.koreanlearning.recommendation.RecommendationType.PRACTICE_ERROR ? 10 : 15,
+                action.label(),
+                action.path(),
+                action.estimatedMinutes(),
                 recommendation.getStatus(),
                 recommendation.getCreatedAt()
         );
@@ -246,31 +266,13 @@ public class DashboardService {
         return value == null ? 0 : value;
     }
 
-    private String recommendationActionLabel(Recommendation recommendation) {
-        if (recommendation.getType() == com.koreanlearning.recommendation.RecommendationType.PRACTICE_ERROR) {
-            return "Luyện lỗi này";
-        }
-        Skill skill = recommendation.getSkill();
-        if (skill == null || skill.getType() == null) return "Bắt đầu ôn";
-        return switch (skill.getType()) {
-            case LISTENING, READING -> "Mở lộ trình";
-            case WRITING -> "Luyện viết";
-            case SPEAKING, PRONUNCIATION -> "Mở bài học";
-            default -> "Bắt đầu ôn";
-        };
+    private String errorIdentity(ErrorEntry error) {
+        return normalize(error.getOriginalText()) + "|"
+                + normalize(error.getCorrectedText()) + "|"
+                + (error.getErrorType() == null ? "" : error.getErrorType().name());
     }
 
-    private String recommendationActionPath(Recommendation recommendation) {
-        if (recommendation.getType() == com.koreanlearning.recommendation.RecommendationType.PRACTICE_ERROR) {
-            return "/reviews?recommendationId=" + recommendation.getId();
-        }
-        Skill skill = recommendation.getSkill();
-        if (skill == null || skill.getType() == null) return "/reviews?recommendationId=" + recommendation.getId();
-        return switch (skill.getType()) {
-            case LISTENING, READING -> "/roadmap";
-            case WRITING -> "/writing";
-            case SPEAKING, PRONUNCIATION -> "/courses/topik-i/level-1/chapters/1";
-            default -> "/reviews?recommendationId=" + recommendation.getId();
-        };
+    private String normalize(String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
     }
 }

@@ -3,6 +3,7 @@ package com.koreanlearning.recommendation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.lenient;
 
 import com.koreanlearning.errornotebook.ErrorEntry;
 import com.koreanlearning.errornotebook.ErrorEntryRepository;
@@ -54,6 +55,9 @@ class RecommendationServiceTest {
     @Mock
     private LearningGoalRepository learningGoalRepository;
 
+    @Mock
+    private RecommendationActivityService activityService;
+
     private RecommendationService recommendationService;
 
     @BeforeEach
@@ -63,8 +67,29 @@ class RecommendationServiceTest {
                 learnerSkillProfileRepository,
                 errorEntryRepository,
                 skillPrerequisiteRepository,
-                learningGoalRepository
+                learningGoalRepository,
+                activityService,
+                new RecommendationActionResolver()
         );
+        lenient().when(activityService.isAvailable(any(Skill.class))).thenReturn(true);
+        lenient().when(activityService.isAvailable(any(ErrorEntry.class))).thenReturn(true);
+    }
+
+    @Test
+    void shouldNotCreateRecommendationWithoutAvailablePracticeActivity() {
+        Skill skill = skill(4L, "competency_listening", "Nghe", SkillType.LISTENING);
+        when(learningGoalRepository.findByUserIdAndActiveTrue(10L)).thenReturn(Optional.empty());
+        when(learnerSkillProfileRepository.findByUserId(10L))
+                .thenReturn(List.of(profile(10L, skill, 30.0, LocalDateTime.now().minusDays(2))));
+        when(errorEntryRepository.findByUserIdAndStatusOrderByLastOccurredAtDesc(10L, ErrorStatus.NEED_REVIEW))
+                .thenReturn(List.of());
+        when(activityService.isAvailable(skill)).thenReturn(false);
+
+        DailyPlanResponse response = recommendationService.generateDailyPlan(
+                new GenerateRecommendationRequest(10L, 30, 5)
+        );
+
+        assertThat(response.recommendations()).isEmpty();
     }
 
     @Test

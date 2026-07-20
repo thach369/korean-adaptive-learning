@@ -2,6 +2,8 @@ package com.koreanlearning.dashboard;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.ArgumentMatchers.any;
 
 import com.koreanlearning.dashboard.dto.DashboardSummaryResponse;
 import com.koreanlearning.dashboard.dto.ErrorSummaryItem;
@@ -17,6 +19,8 @@ import com.koreanlearning.errornotebook.ErrorType;
 import com.koreanlearning.learnerprofile.LearnerSkillProfile;
 import com.koreanlearning.learnerprofile.LearnerSkillProfileRepository;
 import com.koreanlearning.recommendation.Recommendation;
+import com.koreanlearning.recommendation.RecommendationActionResolver;
+import com.koreanlearning.recommendation.RecommendationActivityService;
 import com.koreanlearning.recommendation.RecommendationRepository;
 import com.koreanlearning.recommendation.RecommendationStatus;
 import com.koreanlearning.recommendation.RecommendationTargetType;
@@ -44,6 +48,9 @@ class DashboardServiceTest {
     @Mock
     private RecommendationRepository recommendationRepository;
 
+    @Mock
+    private RecommendationActivityService activityService;
+
     private DashboardService dashboardService;
 
     @BeforeEach
@@ -51,8 +58,11 @@ class DashboardServiceTest {
         dashboardService = new DashboardService(
                 profileRepository,
                 errorEntryRepository,
-                recommendationRepository
+                recommendationRepository,
+                activityService,
+                new RecommendationActionResolver()
         );
+        lenient().when(activityService.isAvailable(any(Recommendation.class))).thenReturn(true);
     }
 
     @Test
@@ -112,6 +122,8 @@ class DashboardServiceTest {
         ErrorEntry older = error(1L, LocalDateTime.parse("2026-07-15T09:00:00"));
         ErrorEntry newest = error(2L, LocalDateTime.parse("2026-07-17T09:00:00"));
         ErrorEntry middle = error(3L, LocalDateTime.parse("2026-07-16T09:00:00"));
+        older.setOriginalText("저는 집에 공부해요");
+        middle.setOriginalText("친구는 도서관에 공부해요");
         when(errorEntryRepository.findByUserId(10L)).thenReturn(List.of(older, newest, middle));
 
         List<ErrorSummaryItem> items = dashboardService.getRecentErrors(10L, 3);
@@ -134,6 +146,40 @@ class DashboardServiceTest {
         assertThat(response.items()).hasSize(2);
         assertThat(response.items()).allMatch(item -> item.status() == RecommendationStatus.PENDING);
         assertThat(response.items()).extracting(item -> item.recommendationId()).containsExactly(3L, 1L);
+    }
+
+    @Test
+    void shouldLimitTodayPlanToThreeConcreteActivities() {
+        when(recommendationRepository.findByUserIdAndStatusOrderByPriorityScoreDesc(
+                10L,
+                RecommendationStatus.PENDING
+        )).thenReturn(List.of(
+                recommendation(1L, 100.0, RecommendationStatus.PENDING),
+                recommendation(2L, 90.0, RecommendationStatus.PENDING),
+                recommendation(3L, 80.0, RecommendationStatus.PENDING),
+                recommendation(4L, 70.0, RecommendationStatus.PENDING)
+        ));
+
+        TodayPlanResponse response = dashboardService.getTodayPlan(10L);
+
+        assertThat(response.items()).hasSize(3);
+        assertThat(response.items()).allSatisfy(item -> {
+            assertThat(item.actionPath()).startsWith("/practice/session?");
+            assertThat(item.estimatedMinutes()).isEqualTo(5);
+        });
+    }
+
+    @Test
+    void shouldMergeEquivalentRecentErrorsIntoOneCard() {
+        ErrorEntry older = error(1L, LocalDateTime.parse("2026-07-15T09:00:00"));
+        ErrorEntry newest = error(2L, LocalDateTime.parse("2026-07-17T09:00:00"));
+        older.setSkill(skill(8L, "competency_writing"));
+        when(errorEntryRepository.findByUserId(10L)).thenReturn(List.of(older, newest));
+
+        List<ErrorSummaryItem> items = dashboardService.getRecentErrors(10L, 5);
+
+        assertThat(items).hasSize(1);
+        assertThat(items.getFirst().errorId()).isEqualTo(2L);
     }
 
     @Test
