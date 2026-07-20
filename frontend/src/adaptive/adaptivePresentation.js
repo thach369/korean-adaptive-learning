@@ -13,3 +13,9 @@ export function errorReviewProgress(item) {
   const required = item?.requiredSuccessfulReviews || 2
   return Math.min(100, completed * 100 / required)
 }
+
+export function relatedLessonPath(item) {
+  return item?.sourceType === 'LESSON' && item?.sourceId
+    ? `/lessons/${item.sourceId}`
+    : null
+}

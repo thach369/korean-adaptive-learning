@@ -16,11 +16,17 @@ import com.koreanlearning.course.dto.RoadmapResponse;
 import com.koreanlearning.course.dto.SelectLearningLevelRequest;
 import com.koreanlearning.course.dto.UpdateLessonProgressRequest;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.koreanlearning.errornotebook.ErrorNotebookService;
+import com.koreanlearning.errornotebook.ErrorSourceType;
+import com.koreanlearning.errornotebook.dto.CreateErrorEntryRequest;
 import com.koreanlearning.goal.LearningGoalRepository;
 import com.koreanlearning.goal.TopikLevel;
 import com.koreanlearning.lesson.Lesson;
 import com.koreanlearning.lesson.LessonRepository;
 import com.koreanlearning.learnerprofile.CompetencyAssessmentService;
+import com.koreanlearning.skill.Skill;
+import com.koreanlearning.skill.SkillRepository;
+import com.koreanlearning.skill.SkillType;
 import com.koreanlearning.user.UserAccount;
 import com.koreanlearning.user.UserAccountRepository;
 import java.util.List;
@@ -44,6 +50,8 @@ class CourseLearningServiceTest {
     @Mock private LessonStepRepository lessonStepRepository;
     @Mock private UserLessonStepProgressRepository stepProgressRepository;
     @Mock private CompetencyAssessmentService competencyAssessmentService;
+    @Mock private ErrorNotebookService errorNotebookService;
+    @Mock private SkillRepository skillRepository;
 
     private CourseLearningService service;
     private UserAccount user;
@@ -63,7 +71,9 @@ class CourseLearningServiceTest {
                 lessonStepRepository,
                 stepProgressRepository,
                 new ObjectMapper(),
-                competencyAssessmentService
+                competencyAssessmentService,
+                errorNotebookService,
+                skillRepository
         );
         user = new UserAccount("learner@example.com", "hash", "Learner");
         user.setId(10L);
@@ -196,6 +206,40 @@ class CourseLearningServiceTest {
     }
 
     @Test
+    void wrongLessonAnswerShouldBeLinkedToErrorNotebook() {
+        Lesson freeLesson = lesson(1L, "free", LessonAccessType.FREE, 1);
+        UserLessonProgress progress = new UserLessonProgress(user, freeLesson);
+        progress.setId(300L);
+        LessonStep step = org.mockito.Mockito.mock(LessonStep.class);
+        Skill listening = skill(70L, "competency_listening", SkillType.LISTENING);
+        mockSelectedLevel();
+        when(lessonRepository.findById(1L)).thenReturn(Optional.of(freeLesson));
+        when(progressRepository.findByUserIdAndLessonId(10L, 1L)).thenReturn(Optional.of(progress));
+        when(progressRepository.save(progress)).thenReturn(progress);
+        when(lessonStepRepository.findByLessonIdOrderByOrderIndexAsc(1L)).thenReturn(List.of(step, step));
+        when(step.getId()).thenReturn(501L);
+        when(step.getLesson()).thenReturn(freeLesson);
+        when(step.getRequired()).thenReturn(true);
+        when(step.getType()).thenReturn(LessonStepType.LISTENING);
+        when(step.getSkillTags()).thenReturn("[{\"skill\":\"listening\",\"weight\":1.0}]");
+        when(step.getContentJson()).thenReturn("{\"questions\":[{\"id\":\"listen-1\",\"correctAnswer\":\"안녕하세요\",\"explanation\":\"Đây là lời chào lịch sự.\"}]}");
+        when(lessonStepRepository.findByIdAndLessonId(501L, 1L)).thenReturn(Optional.of(step));
+        when(stepProgressRepository.findByLessonProgressIdAndLessonStepId(300L, 501L)).thenReturn(Optional.empty());
+        when(stepProgressRepository.save(any(UserLessonStepProgress.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(skillRepository.findByCode("competency_listening")).thenReturn(Optional.of(listening));
+
+        service.updateProgress(10L, 1L, new UpdateLessonProgressRequest(
+                1, 0, 1, 501L, "{\"answers\":{\"listen-1\":\"감사합니다\"}}", true, 0, 1
+        ));
+
+        var requestCaptor = org.mockito.ArgumentCaptor.forClass(CreateErrorEntryRequest.class);
+        verify(errorNotebookService).recordError(requestCaptor.capture());
+        assertThat(requestCaptor.getValue().sourceType()).isEqualTo(ErrorSourceType.LESSON);
+        assertThat(requestCaptor.getValue().sourceId()).isEqualTo(1L);
+        assertThat(requestCaptor.getValue().skillId()).isEqualTo(70L);
+    }
+
+    @Test
     void shouldRejectCompletionWhenRequiredStepsAreMissing() {
         Lesson freeLesson = lesson(1L, "free", LessonAccessType.FREE, 1);
         UserLessonProgress progress = new UserLessonProgress(user, freeLesson);
@@ -309,5 +353,11 @@ class CourseLearningServiceTest {
         lesson.setLessonKind(LessonKind.LESSON);
         lesson.setEstimatedMinutes(10);
         return lesson;
+    }
+
+    private Skill skill(Long id, String code, SkillType type) {
+        Skill skill = new Skill(code, code, null, null, type, 1, true);
+        skill.setId(id);
+        return skill;
     }
 }

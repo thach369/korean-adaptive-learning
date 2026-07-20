@@ -40,3 +40,34 @@ mvn spring-boot:run
 ```
 
 Các giá trị trên cũng là giá trị mặc định trong cấu hình backend.
+
+## Chạy frontend
+
+Mở terminal khác tại thư mục gốc:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Frontend mặc định chạy tại `http://localhost:5173` và gọi backend tại `http://localhost:8080`.
+
+## Chạy kiểm thử
+
+Backend:
+
+```powershell
+cd backend
+mvn test
+```
+
+Frontend:
+
+```powershell
+cd frontend
+npm test -- --run
+npm run build
+```
+
+Các API nghiệp vụ yêu cầu JWT. Swagger UI nằm tại `http://localhost:8080/swagger-ui.html`.

@@ -16,6 +16,11 @@ import com.koreanlearning.course.dto.LessonStepResponse;
 import com.koreanlearning.course.dto.RoadmapResponse;
 import com.koreanlearning.course.dto.SelectLearningLevelRequest;
 import com.koreanlearning.course.dto.UpdateLessonProgressRequest;
+import com.koreanlearning.errornotebook.ErrorNotebookService;
+import com.koreanlearning.errornotebook.ErrorSeverity;
+import com.koreanlearning.errornotebook.ErrorSourceType;
+import com.koreanlearning.errornotebook.ErrorType;
+import com.koreanlearning.errornotebook.dto.CreateErrorEntryRequest;
 import com.koreanlearning.goal.LearningGoal;
 import com.koreanlearning.goal.LearningGoalRepository;
 import com.koreanlearning.goal.TopikLevel;
@@ -24,6 +29,7 @@ import com.koreanlearning.lesson.LessonRepository;
 import com.koreanlearning.learnerprofile.CompetencyAssessmentService;
 import com.koreanlearning.learnerprofile.CompetencySkill;
 import com.koreanlearning.learnerprofile.EvidenceSourceType;
+import com.koreanlearning.skill.SkillRepository;
 import com.koreanlearning.user.UserAccount;
 import com.koreanlearning.user.UserAccountRepository;
 import java.util.ArrayList;
@@ -49,6 +55,8 @@ public class CourseLearningService {
     private final UserLessonStepProgressRepository stepProgressRepository;
     private final ObjectMapper objectMapper;
     private final CompetencyAssessmentService competencyAssessmentService;
+    private final ErrorNotebookService errorNotebookService;
+    private final SkillRepository skillRepository;
 
     public CourseLearningService(
             CourseRepository courseRepository,
@@ -61,7 +69,9 @@ public class CourseLearningService {
             LessonStepRepository lessonStepRepository,
             UserLessonStepProgressRepository stepProgressRepository,
             ObjectMapper objectMapper,
-            CompetencyAssessmentService competencyAssessmentService
+            CompetencyAssessmentService competencyAssessmentService,
+            ErrorNotebookService errorNotebookService,
+            SkillRepository skillRepository
     ) {
         this.courseRepository = courseRepository;
         this.chapterRepository = chapterRepository;
@@ -74,6 +84,8 @@ public class CourseLearningService {
         this.stepProgressRepository = stepProgressRepository;
         this.objectMapper = objectMapper;
         this.competencyAssessmentService = competencyAssessmentService;
+        this.errorNotebookService = errorNotebookService;
+        this.skillRepository = skillRepository;
     }
 
     public LearningLevelResponse getSelectedLevel(Long userId) {
@@ -329,8 +341,12 @@ public class CourseLearningService {
         JsonNode content = readJson(step.getContentJson());
         if (step.getType() == LessonStepType.GRAMMAR) {
             JsonNode question = content.path("quickCheck");
-            recordForTags(userId, step.getId(), readJson(step.getSkillTags()),
-                    sameText(response.path("answer").asText(), question.path("correctAnswer").asText()), 1);
+            JsonNode tags = readJson(step.getSkillTags());
+            String selected = response.path("answer").asText("");
+            String correctAnswer = question.path("correctAnswer").asText("");
+            boolean correct = sameText(selected, correctAnswer);
+            recordForTags(userId, step.getId(), tags, correct, 1);
+            if (!correct) recordLessonError(userId, step, tags, selected, correctAnswer, question);
             return;
         }
         if (step.getType() == LessonStepType.WRITING) {
@@ -347,7 +363,58 @@ public class CourseLearningService {
             boolean correct = acceptedAnswer(selected, question);
             JsonNode tags = question.has("skillTags") ? question.path("skillTags") : readJson(step.getSkillTags());
             recordForTags(userId, step.getId(), tags, correct, 1);
+            if (!correct) recordLessonError(userId, step, tags, selected, correctAnswer(question), question);
         }
+    }
+
+    private void recordLessonError(
+            Long userId,
+            LessonStep step,
+            JsonNode tags,
+            String selected,
+            String correctAnswer,
+            JsonNode question
+    ) {
+        errorNotebookService.recordError(new CreateErrorEntryRequest(
+                userId,
+                firstSkillId(tags),
+                ErrorSourceType.LESSON,
+                step.getLesson().getId(),
+                selected == null || selected.isBlank() ? "Chưa trả lời" : selected,
+                correctAnswer,
+                lessonErrorType(step.getType(), tags),
+                question.path("explanation").asText("Hãy xem lại kiến thức trong bài học liên quan."),
+                ErrorSeverity.MEDIUM
+        ));
+    }
+
+    private Long firstSkillId(JsonNode tags) {
+        for (JsonNode tag : tags) {
+            var competency = CompetencySkill.fromTag(tag.path("skill").asText());
+            if (competency.isPresent()) {
+                var skill = skillRepository.findByCode(competency.get().skillCode());
+                if (skill.isPresent()) return skill.get().getId();
+            }
+        }
+        return null;
+    }
+
+    private ErrorType lessonErrorType(LessonStepType stepType, JsonNode tags) {
+        if (stepType == LessonStepType.LISTENING) return ErrorType.LISTENING_ERROR;
+        if (stepType == LessonStepType.READING) return ErrorType.READING_ERROR;
+        for (JsonNode tag : tags) {
+            String skill = tag.path("skill").asText("");
+            if ("grammar".equalsIgnoreCase(skill)) return ErrorType.GRAMMAR_ERROR;
+            if ("vocabulary".equalsIgnoreCase(skill)) return ErrorType.VOCABULARY_ERROR;
+        }
+        return ErrorType.UNKNOWN;
+    }
+
+    private String correctAnswer(JsonNode question) {
+        if (question.path("acceptedAnswers").isArray() && !question.path("acceptedAnswers").isEmpty()) {
+            return question.path("acceptedAnswers").get(0).asText();
+        }
+        return question.path("correctAnswer").asText();
     }
 
     private void recordForTags(Long userId, Long sourceId, JsonNode tags, boolean correct, int difficulty) {

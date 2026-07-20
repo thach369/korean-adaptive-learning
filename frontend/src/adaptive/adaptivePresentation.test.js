@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { errorReviewProgress, formatAdaptivePercent, recommendationLabel } from './adaptivePresentation.js'
+import { errorReviewProgress, formatAdaptivePercent, recommendationLabel, relatedLessonPath } from './adaptivePresentation.js'
 
 test('missing adaptive score is not formatted as zero percent', () => {
   assert.equal(formatAdaptivePercent(null), 'Chưa đánh giá')
@@ -16,4 +16,9 @@ test('error progress requires two successful reviews', () => {
 test('recommendation types have learner-friendly labels', () => {
   assert.equal(recommendationLabel('PRACTICE_ERROR'), 'Lỗi cần luyện')
   assert.equal(recommendationLabel('LEARN_SKILL'), 'Củng cố nền tảng')
+})
+
+test('lesson error links back to the related lesson', () => {
+  assert.equal(relatedLessonPath({ sourceType: 'LESSON', sourceId: 8 }), '/lessons/8')
+  assert.equal(relatedLessonPath({ sourceType: 'ROADMAP', sourceId: 8 }), null)
 })

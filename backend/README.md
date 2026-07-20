@@ -10,7 +10,7 @@ Spring Boot backend skeleton cho Korean Adaptive Learning Platform.
 - Spring Data JPA
 - PostgreSQL
 - Flyway
-- Spring Security, hiện tại chưa triển khai JWT
+- Spring Security + JWT
 - Validation
 - Lombok
 - springdoc-openapi / Swagger UI
@@ -96,6 +96,8 @@ Migration V16 tạo question engine dùng chung và 40 câu demo tự biên so�
 
 Migration V17 cho phép Error Notebook nhận nguồn `ROADMAP` và phân loại thêm lỗi nghe/đọc. Mỗi đáp án sai trong lộ trình được ghi vào Error Notebook; sau khi nộp Mini Test, Recommendation Engine tự làm mới kế hoạch từ các lỗi đang cần ôn.
 
+Migration V19 bổ sung hệ thống tổng hợp năng lực Nghe, Nói, Đọc, Viết, Từ vựng, Ngữ pháp và Phát âm. Migration V20 kết nối Recommendation với Smart Review và quy tắc cần hai lượt ôn đúng để xử lý một lỗi. Migration V21 cho phép lỗi phát sinh trong lesson engine dùng nguồn `LESSON` và liên kết trở lại bài học.
+
 Health controller test là web-slice test và không yêu cầu PostgreSQL.
 
 ## Endpoint hiện có
@@ -124,4 +126,4 @@ Base package: `com.koreanlearning`
 - `dashboard`
 - `ai`
 
-Các module hiện mới là skeleton. Entity, repository, API nghiệp vụ, thuật toán thích nghi, JWT và AI thật chưa được triển khai.
+Các module MVP, JWT và vòng lặp học thích nghi đã được triển khai. AI Writing hiện vẫn dùng mock service; chưa tích hợp LLM thật.
