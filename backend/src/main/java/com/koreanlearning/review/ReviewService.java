@@ -7,6 +7,7 @@ import com.koreanlearning.errornotebook.ErrorEntryRepository;
 import com.koreanlearning.errornotebook.ErrorSeverity;
 import com.koreanlearning.errornotebook.ErrorStatus;
 import com.koreanlearning.errornotebook.ErrorNotebookService;
+import com.koreanlearning.errornotebook.ErrorType;
 import com.koreanlearning.errornotebook.dto.UpdateErrorStatusRequest;
 import com.koreanlearning.learnerprofile.EvidenceSourceType;
 import com.koreanlearning.learnerprofile.LearnerProfileService;
@@ -30,6 +31,7 @@ import com.koreanlearning.review.dto.StartReviewRequest;
 import com.koreanlearning.review.dto.SubmitReviewAnswerRequest;
 import com.koreanlearning.review.dto.SubmitReviewAnswerResponse;
 import com.koreanlearning.skill.Skill;
+import com.koreanlearning.skill.SkillRepository;
 import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -58,6 +60,7 @@ public class ReviewService {
     private final LearnerProfileService learnerProfileService;
     private final ErrorNotebookService errorNotebookService;
     private final CompetencyAssessmentService competencyAssessmentService;
+    private final SkillRepository skillRepository;
 
     public ReviewService(
             ReviewSessionRepository sessionRepository,
@@ -68,7 +71,8 @@ public class ReviewService {
             QuestionSkillRepository questionSkillRepository,
             LearnerProfileService learnerProfileService,
             ErrorNotebookService errorNotebookService,
-            CompetencyAssessmentService competencyAssessmentService
+            CompetencyAssessmentService competencyAssessmentService,
+            SkillRepository skillRepository
     ) {
         this.sessionRepository = sessionRepository;
         this.itemRepository = itemRepository;
@@ -79,13 +83,19 @@ public class ReviewService {
         this.learnerProfileService = learnerProfileService;
         this.errorNotebookService = errorNotebookService;
         this.competencyAssessmentService = competencyAssessmentService;
+        this.skillRepository = skillRepository;
     }
 
     @Transactional
     public ReviewSessionResponse startReview(Long userId, StartReviewRequest request) {
         Optional<ReviewSession> current = findCurrentSession(userId);
         if (current.isPresent()) {
-            return toSessionResponse(current.get());
+            boolean focusedRequest = request.errorEntryId() != null || request.recommendationId() != null;
+            if (!focusedRequest) return toSessionResponse(current.get());
+            ReviewSession previous = current.get();
+            previous.setStatus(ReviewSessionStatus.CANCELLED);
+            previous.setCompletedAt(LocalDateTime.now());
+            sessionRepository.save(previous);
         }
 
         ReviewType reviewType = request.reviewType() == null ? ReviewType.MIXED : request.reviewType();
@@ -157,6 +167,23 @@ public class ReviewService {
                 explanation(savedItem),
                 updatedMasteryScore
         );
+    }
+
+    @Transactional
+    public ReviewSessionResponse skipItem(Long userId, Long sessionId, Long itemId) {
+        ReviewSession session = findOwnedSession(userId, sessionId);
+        ensureInProgress(session);
+        ReviewItem item = itemRepository.findBySessionIdAndId(sessionId, itemId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Không tìm thấy câu ôn tập " + itemId + " trong phiên " + sessionId + "."
+                ));
+        if (item.getAnsweredAt() == null && item.getUserAnswer() == null) {
+            item.setUserAnswer("[SKIPPED]");
+            item.setCorrect(false);
+            item.setAnsweredAt(LocalDateTime.now());
+            itemRepository.save(item);
+        }
+        return toSessionResponse(session);
     }
 
     @Transactional
@@ -254,11 +281,23 @@ public class ReviewService {
             int limit
     ) {
         if (result.size() >= limit) return;
-        Skill skill = error.getSkill();
+        Skill skill = normalizedErrorSkill(error);
         Question question = findActiveQuestion(skill).orElse(null);
         String key = question == null ? "E:" + error.getId() : "Q:" + question.getId();
         if (question == null && (error.getCorrectedText() == null || error.getCorrectedText().isBlank())) return;
         if (selectedKeys.add(key)) result.add(new ReviewCandidate(skill, question, error));
+    }
+
+    private Skill normalizedErrorSkill(ErrorEntry error) {
+        if (error.getErrorType() == ErrorType.PARTICLE_ERROR) {
+            return skillRepository.findByCode("particle_e_eseo")
+                    .or(() -> skillRepository.findByCode("competency_grammar"))
+                    .orElse(error.getSkill());
+        }
+        if (error.getErrorType() == ErrorType.GRAMMAR_ERROR) {
+            return skillRepository.findByCode("competency_grammar").orElse(error.getSkill());
+        }
+        return error.getSkill();
     }
 
     private void addSkillCandidate(

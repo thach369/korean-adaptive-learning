@@ -16,6 +16,6 @@ export function errorReviewProgress(item) {
 
 export function relatedLessonPath(item) {
   return item?.sourceType === 'LESSON' && item?.sourceId
-    ? `/lessons/${item.sourceId}`
+    ? `/lessons/${item.sourceId}?mode=review&step=1`
     : null
 }

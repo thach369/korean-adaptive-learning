@@ -169,6 +169,7 @@ public class CourseLearningService {
 
     @Transactional
     public LessonProgressResponse startLesson(Long userId, Long lessonId) {
+        rejectDevelopingLesson(userId, lessonId);
         Lesson lesson = findAccessibleLesson(userId, lessonId);
         UserLessonProgress progress = progressRepository.findByUserIdAndLessonId(userId, lessonId)
                 .orElseGet(() -> progressRepository.save(new UserLessonProgress(findUser(userId), lesson)));
@@ -245,16 +246,37 @@ public class CourseLearningService {
         return lesson;
     }
 
+    private void rejectDevelopingLesson(Long userId, Long lessonId) {
+        if (lessonStepRepository.countByLessonId(lessonId) > 0) {
+            return;
+        }
+        Lesson lesson = lessonRepository.findById(lessonId)
+                .filter(item -> Boolean.TRUE.equals(item.getActive()))
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bài học " + lessonId + "."));
+        if (lesson.getChapter() == null || lesson.getChapter().getCourse() == null) {
+            throw new ResourceNotFoundException("Bài học không thuộc lộ trình TOPIK hiện tại.");
+        }
+        if (lesson.getChapter().getCourse().getTopikLevel() != requireSelectedLevel(userId)) {
+            throw new ForbiddenException("Bài học không thuộc trình độ bạn đã chọn.");
+        }
+        throw new BadRequestException("Nội dung bài học đang được phát triển.");
+    }
+
     private LessonRoadmapItemResponse toRoadmapLesson(
             Long userId,
             Lesson lesson,
             Map<Long, UserLessonProgress> progressByLesson
     ) {
         UserLessonProgress progress = progressByLesson.get(lesson.getId());
+        long stepCount = lessonStepRepository.countByLessonId(lesson.getId());
         LessonRoadmapStatus status;
         String label;
         String lockReason = null;
-        if (lesson.getAccessType() == LessonAccessType.PREMIUM) {
+        if (stepCount == 0) {
+            status = LessonRoadmapStatus.DEVELOPING;
+            label = "Đang phát triển";
+            lockReason = "Nội dung bài học đang được hoàn thiện.";
+        } else if (lesson.getAccessType() == LessonAccessType.PREMIUM) {
             status = LessonRoadmapStatus.LOCKED_PREMIUM;
             label = "Premium";
             lockReason = "Mở khóa Premium để học bài này.";
@@ -275,7 +297,7 @@ public class CourseLearningService {
         return new LessonRoadmapItemResponse(
                 lesson.getId(), lesson.getCode(), lesson.getTitle(), lesson.getDescription(), lesson.getOrderIndex(),
                 lesson.getEstimatedMinutes(), lesson.getLessonKind(), lesson.getAccessType(), status, label,
-                lockReason, progress == null ? 0 : progress.getCurrentStep()
+                lockReason, progress == null ? 0 : progress.getCurrentStep(), stepCount
         );
     }
 

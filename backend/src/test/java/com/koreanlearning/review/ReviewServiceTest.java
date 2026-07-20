@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import com.koreanlearning.common.exception.BadRequestException;
@@ -33,6 +34,7 @@ import com.koreanlearning.review.dto.StartReviewRequest;
 import com.koreanlearning.review.dto.SubmitReviewAnswerRequest;
 import com.koreanlearning.review.dto.SubmitReviewAnswerResponse;
 import com.koreanlearning.skill.Skill;
+import com.koreanlearning.skill.SkillRepository;
 import com.koreanlearning.skill.SkillType;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -60,6 +62,7 @@ class ReviewServiceTest {
     @Mock private LearnerProfileService learnerProfileService;
     @Mock private ErrorNotebookService errorNotebookService;
     @Mock private CompetencyAssessmentService competencyAssessmentService;
+    @Mock private SkillRepository skillRepository;
 
     private ReviewService reviewService;
     private List<ReviewItem> savedItems;
@@ -75,7 +78,8 @@ class ReviewServiceTest {
                 questionSkillRepository,
                 learnerProfileService,
                 errorNotebookService,
-                competencyAssessmentService
+                competencyAssessmentService,
+                skillRepository
         );
         savedItems = new ArrayList<>();
     }
@@ -162,6 +166,49 @@ class ReviewServiceTest {
 
         assertThat(response.items()).hasSize(1);
         assertThat(response.items().getFirst().errorEntryId()).isEqualTo(2L);
+    }
+
+
+    @Test
+    void focusedErrorShouldReplaceUnrelatedCurrentSession() {
+        ReviewSession current = session(90L, 10L);
+        ErrorEntry selectedError = error(2L, null, 3, ErrorSeverity.HIGH);
+        when(sessionRepository.findByUserIdAndStatus(10L, ReviewSessionStatus.IN_PROGRESS))
+                .thenReturn(List.of(current));
+        when(errorEntryRepository.findById(2L)).thenReturn(Optional.of(selectedError));
+        when(sessionRepository.save(any(ReviewSession.class))).thenAnswer(invocation -> {
+            ReviewSession session = invocation.getArgument(0);
+            if (session.getId() == null) session.setId(100L);
+            return session;
+        });
+        when(itemRepository.save(any(ReviewItem.class))).thenAnswer(invocation -> {
+            ReviewItem item = invocation.getArgument(0);
+            item.setId(200L);
+            savedItems.add(item);
+            return item;
+        });
+        when(itemRepository.findBySessionId(100L)).thenAnswer(invocation -> List.copyOf(savedItems));
+
+        ReviewSessionResponse response = reviewService.startReview(
+                10L, new StartReviewRequest(ReviewType.ERROR_REVIEW, 5, null, 2L)
+        );
+
+        assertThat(current.getStatus()).isEqualTo(ReviewSessionStatus.CANCELLED);
+        assertThat(response.sessionId()).isEqualTo(100L);
+        assertThat(response.items().getFirst().errorEntryId()).isEqualTo(2L);
+    }
+
+    @Test
+    void particleErrorShouldUseGrammarSkillInsteadOfVocabulary() {
+        Skill vocabulary = skill(9L, "competency_vocabulary");
+        Skill particle = skill(1L, "particle_e_eseo");
+        ErrorEntry selectedError = error(2L, vocabulary, 1, ErrorSeverity.MEDIUM);
+        prepareMixedStart(List.of(selectedError), List.of());
+        when(skillRepository.findByCode("particle_e_eseo")).thenReturn(Optional.of(particle));
+
+        reviewService.startReview(10L, new StartReviewRequest(ReviewType.ERROR_REVIEW, 1));
+
+        assertThat(savedItems.getFirst().getSkill().getCode()).isEqualTo("particle_e_eseo");
     }
 
     @Test
@@ -253,6 +300,22 @@ class ReviewServiceTest {
         )).isInstanceOf(BadRequestException.class).hasMessageContaining("đã được trả lời");
     }
 
+
+    @Test
+    void shouldSkipItemWithoutUpdatingMasteryOrErrorProgress() {
+        ReviewItem item = reviewItem(null, null, "correct");
+        prepareSubmit(item);
+        when(itemRepository.findBySessionId(100L)).thenReturn(List.of(item));
+
+        ReviewSessionResponse response = reviewService.skipItem(10L, 100L, 200L);
+
+        assertThat(item.getAnsweredAt()).isNotNull();
+        assertThat(item.getUserAnswer()).isEqualTo("[SKIPPED]");
+        assertThat(item.getCorrect()).isFalse();
+        assertThat(response.items().getFirst().answered()).isTrue();
+        verify(itemRepository).save(item);
+    }
+
     @Test
     void shouldCompleteReviewAndUpdateCounts() {
         ReviewSession session = session(100L, 10L);
@@ -282,8 +345,8 @@ class ReviewServiceTest {
     private void prepareMixedStart(List<ErrorEntry> errors, List<LearnerSkillProfile> profiles) {
         when(sessionRepository.findByUserIdAndStatus(10L, ReviewSessionStatus.IN_PROGRESS)).thenReturn(List.of());
         when(errorEntryRepository.findByUserId(10L)).thenReturn(errors);
-        when(profileRepository.findByUserId(10L)).thenReturn(profiles);
-        when(recommendationRepository.findByUserIdAndStatusOrderByPriorityScoreDesc(
+        lenient().when(profileRepository.findByUserId(10L)).thenReturn(profiles);
+        lenient().when(recommendationRepository.findByUserIdAndStatusOrderByPriorityScoreDesc(
                 10L, RecommendationStatus.PENDING
         )).thenReturn(List.of());
         AtomicLong sessionIds = new AtomicLong(100L);

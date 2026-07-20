@@ -72,6 +72,16 @@ public class ReviewController {
         );
     }
 
+    @PostMapping("/me/sessions/{sessionId}/items/{itemId}/skip")
+    @Operation(summary = "Skip an unanswered review item without adding skill evidence")
+    public ReviewSessionResponse skipItem(
+            Authentication authentication,
+            @PathVariable Long sessionId,
+            @PathVariable Long itemId
+    ) {
+        return reviewService.skipItem(currentUserService.getCurrentUserId(authentication), sessionId, itemId);
+    }
+
     @PostMapping("/me/sessions/{sessionId}/complete")
     @Operation(summary = "Complete a review session")
     public ReviewSessionResponse completeReview(Authentication authentication, @PathVariable Long sessionId) {

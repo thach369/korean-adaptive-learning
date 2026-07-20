@@ -16,6 +16,7 @@ public record LessonRoadmapItemResponse(
         LessonRoadmapStatus status,
         String statusLabel,
         String lockReason,
-        Integer currentStep
+        Integer currentStep,
+        Long stepCount
 ) {
 }

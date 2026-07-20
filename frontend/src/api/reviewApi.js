@@ -12,3 +12,8 @@ export const submitReviewAnswer = (sessionId, itemId, answer, responseTimeSecond
   { answer, responseTimeSeconds },
 )
 export const completeReview = (sessionId) => post(`/api/v1/reviews/me/sessions/${sessionId}/complete`, {})
+export const cancelReview = (sessionId) => post(`/api/v1/reviews/me/sessions/${sessionId}/cancel`, {})
+export const skipReviewItem = (sessionId, itemId) => post(
+  `/api/v1/reviews/me/sessions/${sessionId}/items/${itemId}/skip`,
+  {},
+)
