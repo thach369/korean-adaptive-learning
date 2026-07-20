@@ -18,6 +18,7 @@ import com.koreanlearning.skill.SkillRepository;
 import com.koreanlearning.writing.dto.WritingCorrectionRequest;
 import com.koreanlearning.writing.dto.WritingCorrectionResponse;
 import com.koreanlearning.writing.dto.WritingSubmissionResponse;
+import com.koreanlearning.writing.dto.WritingPromptResponse;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +33,7 @@ public class WritingCorrectionService {
     private final ErrorNotebookService errorNotebookService;
     private final LearnerProfileService learnerProfileService;
     private final CompetencyAssessmentService competencyAssessmentService;
+    private final WritingPromptService promptService;
 
     public WritingCorrectionService(
             WritingSubmissionRepository submissionRepository,
@@ -39,7 +41,8 @@ public class WritingCorrectionService {
             SkillRepository skillRepository,
             ErrorNotebookService errorNotebookService,
             LearnerProfileService learnerProfileService,
-            CompetencyAssessmentService competencyAssessmentService
+            CompetencyAssessmentService competencyAssessmentService,
+            WritingPromptService promptService
     ) {
         this.submissionRepository = submissionRepository;
         this.providerClient = providerClient;
@@ -47,6 +50,7 @@ public class WritingCorrectionService {
         this.errorNotebookService = errorNotebookService;
         this.learnerProfileService = learnerProfileService;
         this.competencyAssessmentService = competencyAssessmentService;
+        this.promptService = promptService;
     }
 
     @Transactional
@@ -67,14 +71,16 @@ public class WritingCorrectionService {
         );
         WritingSubmission savedSubmission = submissionRepository.save(submission);
 
-        competencyAssessmentService.recordEvidence(
-                request.userId(), CompetencySkill.WRITING, EvidenceSourceType.WRITING,
-                savedSubmission.getId(), result.errorType() == WritingErrorType.NO_ERROR,
-                2, 0.5
-        );
+        if (result.analysisStatus() != WritingAnalysisStatus.UNABLE_TO_ANALYZE) {
+            competencyAssessmentService.recordEvidence(
+                    request.userId(), CompetencySkill.WRITING, EvidenceSourceType.WRITING,
+                    savedSubmission.getId(), result.analysisStatus() == WritingAnalysisStatus.CORRECT,
+                    2, 0.5
+            );
+        }
 
         ErrorEntryResponse errorEntry = null;
-        if (result.errorType() != WritingErrorType.NO_ERROR) {
+        if (result.analysisStatus() == WritingAnalysisStatus.ERROR_DETECTED) {
             errorEntry = errorNotebookService.recordError(new CreateErrorEntryRequest(
                     request.userId(),
                     skill == null ? null : skill.getId(),
@@ -100,10 +106,23 @@ public class WritingCorrectionService {
                         errorEntry != null && errorEntry.repeatedCount() != null && errorEntry.repeatedCount() > 1
                 ));
             }
+        } else if (result.analysisStatus() == WritingAnalysisStatus.CORRECT && skill != null) {
+            learnerProfileService.updateMastery(new MasteryUpdateRequest(
+                    request.userId(),
+                    skill.getId(),
+                    EvidenceSourceType.WRITING,
+                    savedSubmission.getId(),
+                    true,
+                    2,
+                    null,
+                    false,
+                    false
+            ));
         }
 
         return new WritingCorrectionResponse(
                 savedSubmission.getId(),
+                result.analysisStatus(),
                 savedSubmission.getOriginalText(),
                 savedSubmission.getCorrectedText(),
                 savedSubmission.getErrorType(),
@@ -119,6 +138,14 @@ public class WritingCorrectionService {
         return submissionRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+    public List<WritingPromptResponse> getPrompts() {
+        return promptService.getPrompts();
+    }
+
+    public WritingPromptResponse getSuggestedPrompt(Long userId, WritingTopic topic) {
+        return promptService.getSuggestedPrompt(userId, topic);
     }
 
     private Skill findSkill(String skillCode) {
@@ -141,6 +168,7 @@ public class WritingCorrectionService {
         Skill skill = submission.getSkill();
         return new WritingSubmissionResponse(
                 submission.getId(),
+                analysisStatus(submission.getErrorType()),
                 submission.getUserId(),
                 submission.getOriginalText(),
                 submission.getCorrectedText(),
@@ -153,5 +181,11 @@ public class WritingCorrectionService {
                 submission.getCreatedAt(),
                 submission.getUpdatedAt()
         );
+    }
+
+    private WritingAnalysisStatus analysisStatus(WritingErrorType errorType) {
+        if (errorType == WritingErrorType.NO_ERROR) return WritingAnalysisStatus.CORRECT;
+        if (errorType == WritingErrorType.UNKNOWN) return WritingAnalysisStatus.UNABLE_TO_ANALYZE;
+        return WritingAnalysisStatus.ERROR_DETECTED;
     }
 }

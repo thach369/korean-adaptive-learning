@@ -2,6 +2,7 @@ package com.koreanlearning.ai;
 
 import com.koreanlearning.writing.WritingCorrectionProvider;
 import com.koreanlearning.writing.WritingErrorType;
+import com.koreanlearning.writing.WritingAnalysisStatus;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -18,6 +19,7 @@ public class MockWritingCorrectionProviderClient implements WritingCorrectionPro
         if (text.contains(LOCATION_ERROR)) {
             return new WritingCorrectionResult(
                     text.replace(LOCATION_ERROR, LOCATION_CORRECTION),
+                    WritingAnalysisStatus.ERROR_DETECTED,
                     WritingErrorType.PARTICLE_ERROR,
                     "particle_e_eseo",
                     "Khi hành động diễn ra tại một địa điểm, tiếng Hàn thường dùng 에서 thay vì 에.",
@@ -29,6 +31,7 @@ public class MockWritingCorrectionProviderClient implements WritingCorrectionPro
         if (text.contains(YESTERDAY) && text.contains(PRESENT_EAT)) {
             return new WritingCorrectionResult(
                     text.replace(PRESENT_EAT, PAST_EAT),
+                    WritingAnalysisStatus.ERROR_DETECTED,
                     WritingErrorType.TENSE_ERROR,
                     "past_tense",
                     "어제 là dấu hiệu thời gian quá khứ, nên động từ cần chia ở thì quá khứ.",
@@ -37,12 +40,37 @@ public class MockWritingCorrectionProviderClient implements WritingCorrectionPro
             );
         }
 
+        if (text.contains(LOCATION_CORRECTION)) {
+            return new WritingCorrectionResult(
+                    text,
+                    WritingAnalysisStatus.CORRECT,
+                    WritingErrorType.NO_ERROR,
+                    "particle_e_eseo",
+                    "Câu đã dùng 에서 phù hợp để diễn tả nơi hành động học diễn ra.",
+                    0.9,
+                    WritingCorrectionProvider.MOCK
+            );
+        }
+
+        if (text.contains(YESTERDAY) && text.contains(PAST_EAT)) {
+            return new WritingCorrectionResult(
+                    text,
+                    WritingAnalysisStatus.CORRECT,
+                    WritingErrorType.NO_ERROR,
+                    "past_tense",
+                    "Câu đã dùng dạng quá khứ phù hợp với mốc thời gian 어제.",
+                    0.9,
+                    WritingCorrectionProvider.MOCK
+            );
+        }
+
         return new WritingCorrectionResult(
-                text,
-                WritingErrorType.NO_ERROR,
                 null,
-                "Chưa phát hiện lỗi trong phạm vi kiểm tra mock hiện tại.",
-                0.5,
+                WritingAnalysisStatus.UNABLE_TO_ANALYZE,
+                WritingErrorType.UNKNOWN,
+                null,
+                "Trợ lý chưa thể phân tích chắc chắn câu này. Hãy thử viết một câu ngắn hơn hoặc chọn đề có hướng dẫn.",
+                null,
                 WritingCorrectionProvider.MOCK
         );
     }

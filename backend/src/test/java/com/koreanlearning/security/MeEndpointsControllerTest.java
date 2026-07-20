@@ -24,6 +24,7 @@ import com.koreanlearning.recommendation.RecommendationService;
 import com.koreanlearning.recommendation.dto.GenerateRecommendationRequest;
 import com.koreanlearning.writing.WritingCorrectionController;
 import com.koreanlearning.writing.WritingCorrectionService;
+import com.koreanlearning.writing.WritingTopic;
 import com.koreanlearning.writing.dto.WritingCorrectionRequest;
 import java.util.List;
 import com.koreanlearning.learnerprofile.dto.CompetencyProfileResponse;
@@ -84,6 +85,26 @@ class MeEndpointsControllerTest {
                 .andExpect(jsonPath("$.radarAvailable").value(false));
 
         verify(competencyAssessmentService).getProfile(10L);
+    }
+
+    @Test
+    @WithMockUser(username = "student@example.com", roles = "STUDENT")
+    void shouldReturnWritingPromptBankForAuthenticatedUser() throws Exception {
+        when(writingCorrectionService.getPrompts()).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/v1/writing/me/prompts"))
+                .andExpect(status().isOk());
+
+        verify(writingCorrectionService).getPrompts();
+    }
+
+    @Test
+    @WithMockUser(username = "student@example.com", roles = "STUDENT")
+    void shouldSuggestWritingPromptForSelectedTopic() throws Exception {
+        mockMvc.perform(get("/api/v1/writing/me/prompts/suggested").param("topic", "SCHOOL"))
+                .andExpect(status().isOk());
+
+        verify(writingCorrectionService).getSuggestedPrompt(10L, WritingTopic.SCHOOL);
     }
 
     @Test

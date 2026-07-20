@@ -53,6 +53,9 @@ class WritingCorrectionServiceTest {
     @Mock
     private CompetencyAssessmentService competencyAssessmentService;
 
+    @Mock
+    private WritingPromptService writingPromptService;
+
     private WritingCorrectionService service;
 
     @BeforeEach
@@ -63,7 +66,8 @@ class WritingCorrectionServiceTest {
                 skillRepository,
                 errorNotebookService,
                 learnerProfileService,
-                competencyAssessmentService
+                competencyAssessmentService,
+                writingPromptService
         );
     }
 
@@ -77,6 +81,7 @@ class WritingCorrectionServiceTest {
         );
 
         assertThat(response.correctedText()).isEqualTo("저는 학교에서 공부해요");
+        assertThat(response.analysisStatus()).isEqualTo(WritingAnalysisStatus.ERROR_DETECTED);
         assertThat(response.errorType()).isEqualTo(WritingErrorType.PARTICLE_ERROR);
         assertThat(response.skillCode()).isEqualTo("particle_e_eseo");
         assertThat(response.confidence()).isEqualTo(0.95);
@@ -131,27 +136,45 @@ class WritingCorrectionServiceTest {
     }
 
     @Test
-    void shouldReturnNoErrorWhenNoRuleMatches() {
+    void shouldReturnUnableToAnalyzeWhenNoRuleMatches() {
         prepareNoErrorSubmission(103L);
 
         WritingCorrectionResponse response = service.correctWriting(
                 new WritingCorrectionRequest(10L, "안녕하세요")
         );
 
-        assertThat(response.correctedText()).isEqualTo("안녕하세요");
-        assertThat(response.errorType()).isEqualTo(WritingErrorType.NO_ERROR);
+        assertThat(response.correctedText()).isNull();
+        assertThat(response.analysisStatus()).isEqualTo(WritingAnalysisStatus.UNABLE_TO_ANALYZE);
+        assertThat(response.errorType()).isEqualTo(WritingErrorType.UNKNOWN);
         assertThat(response.skillId()).isNull();
         assertThat(response.errorEntryId()).isNull();
     }
 
     @Test
-    void shouldNotCreateErrorEntryOrUpdateMasteryForNoError() {
+    void shouldNotCreateEvidenceOrErrorWhenAnalysisIsUncertain() {
         prepareNoErrorSubmission(103L);
 
         service.correctWriting(new WritingCorrectionRequest(10L, "안녕하세요"));
 
         verify(errorNotebookService, never()).recordError(any(CreateErrorEntryRequest.class));
         verify(learnerProfileService, never()).updateMastery(any(MasteryUpdateRequest.class));
+        verify(competencyAssessmentService, never()).recordEvidence(any(), any(), any(), any(), any(Boolean.class), any(Integer.class), any(Double.class));
+    }
+
+    @Test
+    void shouldMarkKnownCorrectRewriteAsEvidence() {
+        Skill skill = skill(4L, "particle_e_eseo");
+        when(skillRepository.findByCode(skill.getCode())).thenReturn(Optional.of(skill));
+        when(submissionRepository.save(any(WritingSubmission.class)))
+                .thenAnswer(invocation -> savedSubmission(invocation.getArgument(0), 104L));
+
+        WritingCorrectionResponse response = service.correctWriting(
+                new WritingCorrectionRequest(10L, "저는 학교에서 공부해요")
+        );
+
+        assertThat(response.analysisStatus()).isEqualTo(WritingAnalysisStatus.CORRECT);
+        verify(learnerProfileService).updateMastery(any(MasteryUpdateRequest.class));
+        verify(errorNotebookService, never()).recordError(any(CreateErrorEntryRequest.class));
     }
 
     @Test
