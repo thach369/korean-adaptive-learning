@@ -13,6 +13,7 @@ import LoginPage from './pages/LoginPage'
 import NotFoundPage from './pages/NotFoundPage'
 import ProfilePage from './pages/ProfilePage'
 import PracticeHubPage from './pages/PracticeHubPage'
+import PracticeSessionPage from './pages/PracticeSessionPage'
 import PricingPage from './pages/PricingPage'
 import RoadmapPage from './pages/RoadmapPage'
 import RoadmapDayPage from './pages/RoadmapDayPage'
@@ -37,6 +38,7 @@ export default function App() {
           <Route path="courses/topik-i/level-1" element={<CourseChaptersPage />} />
           <Route path="courses/topik-i/level-1/chapters/:chapterNumber" element={<CourseChapterPage />} />
           <Route path="practice" element={<PracticeHubPage />} />
+          <Route path="practice/session" element={<PracticeSessionPage />} />
           <Route path="pricing" element={<PricingPage />} />
           <Route path="lessons/:lessonId" element={<LessonPage />} />
           <Route path="goals" element={<LearningGoalPage />} />

@@ -398,29 +398,13 @@ public class RecommendationService {
     }
 
     private String actionLabel(Recommendation recommendation) {
-        if (recommendation.getType() == RecommendationType.PRACTICE_ERROR) return "Luyện lỗi này";
-        Skill skill = recommendation.getSkill();
-        if (skill == null || skill.getType() == null) return "Bắt đầu ôn";
-        return switch (skill.getType()) {
-            case LISTENING, READING -> "Mở lộ trình";
-            case WRITING -> "Luyện viết";
-            case SPEAKING, PRONUNCIATION -> "Mở bài học";
-            default -> "Bắt đầu ôn";
-        };
+        return recommendation.getType() == RecommendationType.PRACTICE_ERROR
+                ? "Luyện lỗi này"
+                : "Luyện ngay";
     }
 
     private String actionPath(Recommendation recommendation) {
-        if (recommendation.getType() == RecommendationType.PRACTICE_ERROR) {
-            return "/reviews?recommendationId=" + recommendation.getId();
-        }
-        Skill skill = recommendation.getSkill();
-        if (skill == null || skill.getType() == null) return "/reviews?recommendationId=" + recommendation.getId();
-        return switch (skill.getType()) {
-            case LISTENING, READING -> "/roadmap";
-            case WRITING -> "/writing";
-            case SPEAKING, PRONUNCIATION -> "/courses/topik-i/level-1/chapters/1";
-            default -> "/reviews?recommendationId=" + recommendation.getId();
-        };
+        return "/practice/session?source=recommendation&recommendationId=" + recommendation.getId();
     }
 
     private double valueOrDefault(Double value, double defaultValue) {

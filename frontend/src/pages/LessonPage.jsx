@@ -56,11 +56,20 @@ export default function LessonPagePhaseOne() {
   if (!lesson?.steps?.length) return <DevelopingLesson lesson={lesson} fallback={fallback}/>
   if (playing) return <LessonPlayer lesson={lesson} mode={requestedReview ? 'review' : 'learn'} initialStep={Math.max(0, Number(searchParams.get('step') || 1) - 1)} onReviewStepChange={(index) => navigate(`/lessons/${lessonId}?mode=review&step=${index + 1}`, { replace: true })} onProgressChange={(progress) => setLesson((current) => ({ ...current, progress }))} />
 
+  const completed = lesson.progress?.status === 'COMPLETED'
   return <div className="mx-auto max-w-4xl space-y-6">
     <Link to={chapterPath} className="inline-flex items-center gap-2 text-sm font-bold text-slate-600 hover:text-brand-700"><ArrowLeft size={18}/>Quay lại Chương 1</Link>
     <section className="card overflow-hidden">
       <div className="bg-gradient-to-br from-brand-600 to-violet-600 p-7 text-white sm:p-10"><span className="grid h-14 w-14 place-items-center rounded-2xl bg-white/15"><BookOpen/></span><p className="mt-6 text-xs font-bold uppercase tracking-widest text-brand-100">{lesson.lessonKind}</p><h1 className="mt-2 text-3xl font-black">{lesson.title}</h1><p className="mt-3 max-w-2xl text-white/80">{lesson.description}</p><p className="mt-5 flex items-center gap-2 text-sm font-semibold"><Clock3 size={17}/>{lesson.estimatedMinutes} phút</p></div>
-      <div className="p-7 sm:p-10"><h2 className="text-xl font-black text-ink">{lesson.progress?.status === 'COMPLETED' ? 'Bạn đã hoàn thành bài học' : 'Sẵn sàng bắt đầu?'}</h2><p className="mt-2 leading-7 text-slate-600">{lesson.progress?.status === 'COMPLETED' ? 'Xem lại tự do mà không thay đổi kết quả và tiến độ đã lưu.' : 'Tiến độ được lưu để bạn có thể tiếp tục từ bước gần nhất.'}</p>{error && <div role="alert" className="mt-4 rounded-xl bg-rose-50 p-4 text-sm text-rose-700"><p>{error}</p><button type="button" onClick={begin} className="mt-2 font-bold underline">Thử lại</button></div>}<button onClick={begin} disabled={starting} className="btn-primary mt-6"><Play size={18}/>{starting ? 'Đang mở bài học...' : lesson.progress?.status === 'COMPLETED' ? 'Xem lại bài học' : lesson.progress ? 'Tiếp tục bài học' : 'Bắt đầu bài học'}</button></div>
+      <div className="p-7 sm:p-10">
+        <h2 className="text-xl font-black text-ink">{completed ? 'Bạn đã hoàn thành bài học' : 'Sẵn sàng bắt đầu?'}</h2>
+        <p className="mt-2 leading-7 text-slate-600">{completed ? 'Xem lại nội dung hoặc làm một phiên luyện ngắn để củng cố kiến thức.' : 'Tiến độ được lưu để bạn có thể tiếp tục từ bước gần nhất.'}</p>
+        {error && <div role="alert" className="mt-4 rounded-xl bg-rose-50 p-4 text-sm text-rose-700"><p>{error}</p><button type="button" onClick={begin} className="mt-2 font-bold underline">Thử lại</button></div>}
+        <div className="mt-6 flex flex-wrap gap-3">
+          <button onClick={begin} disabled={starting} className="btn-primary"><Play size={18}/>{starting ? 'Đang mở bài học...' : completed ? 'Xem lại bài học' : lesson.progress ? 'Tiếp tục bài học' : 'Bắt đầu bài học'}</button>
+          {completed && <Link className="btn-secondary" to={`/practice/session?source=lesson&lessonId=${lessonId}&title=${encodeURIComponent(`Luyện bài ${lesson.title}`)}`}><BookOpen size={18}/>Luyện kiến thức bài này</Link>}
+        </div>
+      </div>
     </section>
   </div>
 }

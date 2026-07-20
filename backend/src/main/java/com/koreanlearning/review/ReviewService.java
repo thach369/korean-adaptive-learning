@@ -17,6 +17,7 @@ import com.koreanlearning.learnerprofile.LearnerSkillProfile;
 import com.koreanlearning.learnerprofile.LearnerSkillProfileRepository;
 import com.koreanlearning.learnerprofile.dto.LearnerSkillProfileResponse;
 import com.koreanlearning.learnerprofile.dto.MasteryUpdateRequest;
+import com.koreanlearning.lesson.LessonSkillRepository;
 import com.koreanlearning.question.Question;
 import com.koreanlearning.question.QuestionOption;
 import com.koreanlearning.question.QuestionSkillRepository;
@@ -61,6 +62,7 @@ public class ReviewService {
     private final ErrorNotebookService errorNotebookService;
     private final CompetencyAssessmentService competencyAssessmentService;
     private final SkillRepository skillRepository;
+    private final LessonSkillRepository lessonSkillRepository;
 
     public ReviewService(
             ReviewSessionRepository sessionRepository,
@@ -72,7 +74,8 @@ public class ReviewService {
             LearnerProfileService learnerProfileService,
             ErrorNotebookService errorNotebookService,
             CompetencyAssessmentService competencyAssessmentService,
-            SkillRepository skillRepository
+            SkillRepository skillRepository,
+            LessonSkillRepository lessonSkillRepository
     ) {
         this.sessionRepository = sessionRepository;
         this.itemRepository = itemRepository;
@@ -84,13 +87,14 @@ public class ReviewService {
         this.errorNotebookService = errorNotebookService;
         this.competencyAssessmentService = competencyAssessmentService;
         this.skillRepository = skillRepository;
+        this.lessonSkillRepository = lessonSkillRepository;
     }
 
     @Transactional
     public ReviewSessionResponse startReview(Long userId, StartReviewRequest request) {
         Optional<ReviewSession> current = findCurrentSession(userId);
         if (current.isPresent()) {
-            boolean focusedRequest = request.errorEntryId() != null || request.recommendationId() != null;
+            boolean focusedRequest = hasExplicitSource(request);
             if (!focusedRequest) return toSessionResponse(current.get());
             ReviewSession previous = current.get();
             previous.setStatus(ReviewSessionStatus.CANCELLED);
@@ -104,6 +108,9 @@ public class ReviewService {
 
         ReviewSession session = sessionRepository.save(new ReviewSession(userId, reviewType));
         List<ReviewCandidate> candidates = buildCandidates(userId, reviewType, limit, request, session);
+        if (candidates.isEmpty() && hasExplicitSource(request)) {
+            throw new BadRequestException("Hiện chưa có câu hỏi phù hợp cho nội dung luyện tập này.");
+        }
         candidates.forEach(candidate -> itemRepository.save(new ReviewItem(
                 session,
                 candidate.skill(),
@@ -224,6 +231,7 @@ public class ReviewService {
         if (request.errorEntryId() != null) {
             ErrorEntry error = findOwnedError(userId, request.errorEntryId());
             addErrorCandidate(result, selectedKeys, error, limit);
+            addSkillCandidates(result, selectedKeys, normalizedErrorSkill(error), limit);
             return result;
         }
         if (request.recommendationId() != null) {
@@ -236,6 +244,20 @@ public class ReviewService {
             recommendationRepository.save(recommendation);
             session.setRecommendationId(recommendation.getId());
             sessionRepository.save(session);
+            return result;
+        }
+        if (request.skillCode() != null && !request.skillCode().isBlank()) {
+            addSkillCandidates(result, selectedKeys, resolveSkill(request.skillCode()), limit);
+            return result;
+        }
+        if (request.lessonId() != null) {
+            lessonSkillRepository.findAllByLessonIdOrderByIdAsc(request.lessonId()).stream()
+                    .map(lessonSkill -> lessonSkill.getSkill())
+                    .forEach(skill -> addSkillCandidates(result, selectedKeys, skill, limit));
+            return result;
+        }
+        if (request.topic() != null && !request.topic().isBlank()) {
+            addSkillCandidates(result, selectedKeys, resolveSkill(request.topic()), limit);
             return result;
         }
         List<ErrorEntry> errors = errorEntryRepository.findByUserId(userId).stream()
@@ -255,7 +277,7 @@ public class ReviewService {
             profileRepository.findByUserId(userId).stream()
                     .sorted(Comparator.comparingDouble(profile -> mastery(profile.getMasteryScore())))
                     .filter(profile -> mastery(profile.getMasteryScore()) < 60.0)
-                    .forEach(profile -> addSkillCandidate(result, selectedKeys, profile.getSkill(), limit));
+                    .forEach(profile -> addSkillCandidates(result, selectedKeys, profile.getSkill(), limit));
         }
 
         if (reviewType == ReviewType.MIXED || reviewType == ReviewType.DAILY_REVIEW) {
@@ -300,15 +322,27 @@ public class ReviewService {
         return error.getSkill();
     }
 
-    private void addSkillCandidate(
+    private void addSkillCandidates(
             List<ReviewCandidate> result,
             Set<String> selectedKeys,
             Skill skill,
             int limit
     ) {
-        if (result.size() >= limit) return;
-        findActiveQuestion(skill).ifPresent(question -> {
-            if (selectedKeys.add("Q:" + question.getId())) {
+        if (result.size() >= limit || skill == null || skill.getId() == null) return;
+        List<Question> questions = questionSkillRepository.findAllBySkillIdOrderByIdAsc(skill.getId()).stream()
+                .map(questionSkill -> questionSkill.getQuestion())
+                .filter(question -> Boolean.TRUE.equals(question.getActive()))
+                .toList();
+        if (questions.isEmpty() && skill.getCode() != null && skill.getCode().startsWith("competency_")) {
+            questions = questionSkillRepository.findAll().stream()
+                    .filter(relation -> relation.getSkill() != null
+                            && relation.getSkill().getType() == skill.getType())
+                    .map(relation -> relation.getQuestion())
+                    .filter(question -> Boolean.TRUE.equals(question.getActive()))
+                    .toList();
+        }
+        questions.forEach(question -> {
+            if (result.size() < limit && selectedKeys.add("Q:" + question.getId())) {
                 result.add(new ReviewCandidate(skill, question, null));
             }
         });
@@ -327,7 +361,7 @@ public class ReviewService {
                     .ifPresent(error -> addErrorCandidate(result, selectedKeys, error, limit));
             return;
         }
-        addSkillCandidate(result, selectedKeys, recommendation.getSkill(), limit);
+        addSkillCandidates(result, selectedKeys, recommendation.getSkill(), limit);
     }
 
     private Optional<Question> findActiveQuestion(Skill skill) {
@@ -453,6 +487,8 @@ public class ReviewService {
                 item.getErrorEntryId(),
                 item.getPromptText(),
                 options,
+                question == null ? null : question.getType(),
+                skill != null && skill.getType() == com.koreanlearning.skill.SkillType.LISTENING,
                 item.getAnsweredAt() != null,
                 item.getCorrect(),
                 explanation(item)
@@ -477,6 +513,25 @@ public class ReviewService {
 
     private void validateLimit(int limit) {
         if (limit < 1 || limit > 20) throw new BadRequestException("Review limit phải từ 1 đến 20.");
+    }
+
+    private boolean hasExplicitSource(StartReviewRequest request) {
+        return request.errorEntryId() != null
+                || request.recommendationId() != null
+                || request.lessonId() != null
+                || (request.skillCode() != null && !request.skillCode().isBlank())
+                || (request.topic() != null && !request.topic().isBlank());
+    }
+
+    private Skill resolveSkill(String value) {
+        String normalized = value.trim().toLowerCase(Locale.ROOT).replace('-', '_');
+        return skillRepository.findByCode(normalized)
+                .or(() -> skillRepository.findByCode("competency_" + normalized))
+                .or(() -> skillRepository.findAll().stream()
+                        .filter(skill -> skill.getType() != null
+                                && skill.getType().name().equalsIgnoreCase(value.trim()))
+                        .findFirst())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy kỹ năng " + value + "."));
     }
 
     private String normalize(String value) {

@@ -195,7 +195,9 @@ class RecommendationServiceTest {
         assertThat(recommendation.targetId()).isEqualTo(700L);
         assertThat(recommendation.priorityScore()).isGreaterThan(70.0);
         assertThat(recommendation.actionLabel()).isEqualTo("Luyện lỗi này");
-        assertThat(recommendation.actionPath()).isEqualTo("/reviews?recommendationId=" + recommendation.id());
+        assertThat(recommendation.actionPath()).isEqualTo(
+                "/practice/session?source=recommendation&recommendationId=" + recommendation.id()
+        );
     }
 
     @Test
@@ -214,7 +216,7 @@ class RecommendationServiceTest {
     }
 
     @Test
-    void listeningRecommendationOpensRoadmapInsteadOfEmptySmartReview() {
+    void listeningRecommendationOpensSharedPracticeSession() {
         Skill skill = skill(4L, "competency_listening", "Nghe", SkillType.LISTENING);
         when(learnerSkillProfileRepository.findByUserId(10L))
                 .thenReturn(List.of(profile(10L, skill, 35.0, LocalDateTime.now().minusDays(2))));
@@ -227,8 +229,10 @@ class RecommendationServiceTest {
                 new GenerateRecommendationRequest(10L, 30, 5)
         ).recommendations().getFirst();
 
-        assertThat(recommendation.actionPath()).isEqualTo("/roadmap");
-        assertThat(recommendation.actionLabel()).isEqualTo("Mở lộ trình");
+        assertThat(recommendation.actionPath()).isEqualTo(
+                "/practice/session?source=recommendation&recommendationId=" + recommendation.id()
+        );
+        assertThat(recommendation.actionLabel()).isEqualTo("Luyện ngay");
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.koreanlearning.review.dto;
 
+import com.koreanlearning.question.QuestionType;
 import java.util.List;
 
 public record ReviewItemResponse(
@@ -11,6 +12,8 @@ public record ReviewItemResponse(
         Long errorEntryId,
         String promptText,
         List<ReviewOptionResponse> options,
+        QuestionType questionType,
+        Boolean audioRequired,
         Boolean answered,
         Boolean correct,
         String explanationVi

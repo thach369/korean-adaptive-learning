@@ -23,6 +23,7 @@ import com.koreanlearning.learnerprofile.LearnerSkillProfile;
 import com.koreanlearning.learnerprofile.LearnerSkillProfileRepository;
 import com.koreanlearning.learnerprofile.dto.LearnerSkillProfileResponse;
 import com.koreanlearning.learnerprofile.dto.MasteryUpdateRequest;
+import com.koreanlearning.lesson.LessonSkillRepository;
 import com.koreanlearning.question.Question;
 import com.koreanlearning.question.QuestionSkill;
 import com.koreanlearning.question.QuestionSkillRepository;
@@ -63,6 +64,7 @@ class ReviewServiceTest {
     @Mock private ErrorNotebookService errorNotebookService;
     @Mock private CompetencyAssessmentService competencyAssessmentService;
     @Mock private SkillRepository skillRepository;
+    @Mock private LessonSkillRepository lessonSkillRepository;
 
     private ReviewService reviewService;
     private List<ReviewItem> savedItems;
@@ -79,7 +81,8 @@ class ReviewServiceTest {
                 learnerProfileService,
                 errorNotebookService,
                 competencyAssessmentService,
-                skillRepository
+                skillRepository,
+                lessonSkillRepository
         );
         savedItems = new ArrayList<>();
     }
@@ -109,6 +112,46 @@ class ReviewServiceTest {
 
         assertThat(savedItems).hasSize(1);
         assertThat(savedItems.getFirst().getErrorEntryId()).isEqualTo(2L);
+    }
+
+
+    @Test
+    void skillPracticeShouldUseEveryAvailableQuestionWithoutRepeating() {
+        Skill skill = skill(1L, "competency_grammar");
+        Question first = question(11L, "A");
+        Question second = question(12L, "B");
+        Question third = question(13L, "C");
+        when(sessionRepository.findByUserIdAndStatus(10L, ReviewSessionStatus.IN_PROGRESS))
+                .thenReturn(List.of());
+        when(skillRepository.findByCode("grammar")).thenReturn(Optional.empty());
+        when(skillRepository.findByCode("competency_grammar")).thenReturn(Optional.of(skill));
+        when(questionSkillRepository.findAllBySkillIdOrderByIdAsc(1L)).thenReturn(List.of(
+                new QuestionSkill(first, skill, 1.0, true),
+                new QuestionSkill(second, skill, 1.0, true),
+                new QuestionSkill(second, skill, 1.0, false),
+                new QuestionSkill(third, skill, 1.0, true)
+        ));
+        when(sessionRepository.save(any(ReviewSession.class))).thenAnswer(invocation -> {
+            ReviewSession session = invocation.getArgument(0);
+            if (session.getId() == null) session.setId(100L);
+            return session;
+        });
+        AtomicLong itemIds = new AtomicLong(200L);
+        when(itemRepository.save(any(ReviewItem.class))).thenAnswer(invocation -> {
+            ReviewItem item = invocation.getArgument(0);
+            item.setId(itemIds.getAndIncrement());
+            savedItems.add(item);
+            return item;
+        });
+        when(itemRepository.findBySessionId(100L)).thenAnswer(invocation -> List.copyOf(savedItems));
+
+        ReviewSessionResponse response = reviewService.startReview(10L, new StartReviewRequest(
+                ReviewType.WEAK_SKILL, 5, null, null,
+                PracticeSource.SKILL, "GRAMMAR", null, null
+        ));
+
+        assertThat(response.totalItems()).isEqualTo(3);
+        assertThat(response.items()).extracting(item -> item.questionId()).containsExactly(11L, 12L, 13L);
     }
 
     @Test

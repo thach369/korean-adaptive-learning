@@ -75,7 +75,7 @@ export default function DashboardPage() {
         <div className="card p-5 sm:p-6">
           <div className="mb-5 flex items-center justify-between">
             <div><h2 className="section-title">Kỹ năng cần ưu tiên</h2><p className="text-sm text-slate-500">Mức độ thành thạo thấp nhất hiện tại</p></div>
-            <Link className="text-sm font-semibold text-brand-700" to="/reviews">Ôn ngay →</Link>
+            <Link className="text-sm font-semibold text-brand-700" to="/practice/session?source=smart-review">Ôn ngay →</Link>
           </div>
           {summary.weakestSkills?.length ? (
             <div className="space-y-4">
@@ -96,7 +96,7 @@ export default function DashboardPage() {
             <div className="rounded-xl border border-slate-100 bg-slate-50 p-3" key={item.recommendationId}>
               <div className="flex items-start justify-between gap-3"><span className="badge">{item.skillNameVi || recommendationLabel(item.type)}</span><span className="text-xs font-bold text-brand-700">{percent(item.priorityScore)}</span></div>
               <p className="mt-2 text-sm leading-6 text-slate-700">{item.reasonText}</p>
-              <Link className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-brand-700" to={item.actionPath || `/reviews?recommendationId=${item.recommendationId}`}>{item.actionLabel || 'Bắt đầu ôn'} <ArrowRight size={15}/></Link>
+              <Link className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-brand-700" to={item.actionPath || `/practice/session?source=recommendation&recommendationId=${item.recommendationId}`}>{item.actionLabel || 'Luyện ngay'} <ArrowRight size={15}/></Link>
             </div>
           ))}</div> : <div className="empty-state"><p>Chưa có kế hoạch phù hợp với dữ liệu hiện tại.</p><Link className="btn-primary mt-4" to="/recommendations">Tạo kế hoạch hôm nay</Link></div>}
           {plan.items?.length ? <Link className="btn-secondary mt-4 w-full" to="/recommendations">Xem tất cả đề xuất</Link> : null}
