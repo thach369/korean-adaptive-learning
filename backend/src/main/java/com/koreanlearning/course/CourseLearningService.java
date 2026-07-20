@@ -406,8 +406,19 @@ public class CourseLearningService {
                 correctAnswer,
                 lessonErrorType(step.getType(), tags),
                 question.path("explanation").asText("Hãy xem lại kiến thức trong bài học liên quan."),
-                ErrorSeverity.MEDIUM
+                ErrorSeverity.MEDIUM,
+                step.getLesson().getId(),
+                step.getId(),
+                tags.toString(),
+                lessonTopicTags(step, question)
         ));
+    }
+
+    private String lessonTopicTags(LessonStep step, JsonNode question) {
+        if (question.path("topicTags").isArray()) {
+            return question.path("topicTags").toString();
+        }
+        return objectMapper.createArrayNode().add(step.getCode()).toString();
     }
 
     private Long firstSkillId(JsonNode tags) {

@@ -27,6 +27,28 @@ public record CreateErrorEntryRequest(
 
         String explanationVi,
 
-        ErrorSeverity severity
+        ErrorSeverity severity,
+
+        Long lessonId,
+
+        Long lessonStepId,
+
+        String skillTags,
+
+        String topicTags
 ) {
+    public CreateErrorEntryRequest(
+            Long userId,
+            Long skillId,
+            ErrorSourceType sourceType,
+            Long sourceId,
+            String originalText,
+            String correctedText,
+            ErrorType errorType,
+            String explanationVi,
+            ErrorSeverity severity
+    ) {
+        this(userId, skillId, sourceType, sourceId, originalText, correctedText, errorType,
+                explanationVi, severity, null, null, null, null);
+    }
 }

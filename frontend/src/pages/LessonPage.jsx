@@ -54,7 +54,13 @@ export default function LessonPagePhaseOne() {
   if (loading) return <Loading label="Đang mở bài học..." />
   if (error && !lesson) return <ErrorMessage message={error}/>
   if (!lesson?.steps?.length) return <DevelopingLesson lesson={lesson} fallback={fallback}/>
-  if (playing) return <LessonPlayer lesson={lesson} mode={requestedReview ? 'review' : 'learn'} initialStep={Math.max(0, Number(searchParams.get('step') || 1) - 1)} onReviewStepChange={(index) => navigate(`/lessons/${lessonId}?mode=review&step=${index + 1}`, { replace: true })} onProgressChange={(progress) => setLesson((current) => ({ ...current, progress }))} />
+  if (playing) {
+    const requestedStepId = Number(searchParams.get('stepId'))
+    const requestedStepIndex = requestedStepId
+      ? lesson.steps.findIndex((step) => step.id === requestedStepId)
+      : Number(searchParams.get('step') || 1) - 1
+    return <LessonPlayer lesson={lesson} mode={requestedReview ? 'review' : 'learn'} initialStep={Math.max(0, requestedStepIndex)} onReviewStepChange={(index) => navigate(`/lessons/${lessonId}?mode=review&step=${index + 1}`, { replace: true })} onProgressChange={(progress) => setLesson((current) => ({ ...current, progress }))} />
+  }
 
   const completed = lesson.progress?.status === 'COMPLETED'
   return <div className="mx-auto max-w-4xl space-y-6">

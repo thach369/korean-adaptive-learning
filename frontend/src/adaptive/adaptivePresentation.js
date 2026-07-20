@@ -15,7 +15,10 @@ export function errorReviewProgress(item) {
 }
 
 export function relatedLessonPath(item) {
-  return item?.sourceType === 'LESSON' && item?.sourceId
-    ? `/lessons/${item.sourceId}?mode=review&step=1`
-    : null
+  if (item?.sourceType !== 'LESSON') return null
+  const lessonId = item.lessonId || item.sourceId
+  if (!lessonId) return null
+  return item.lessonStepId
+    ? `/lessons/${lessonId}?mode=review&stepId=${item.lessonStepId}`
+    : `/lessons/${lessonId}?mode=review&step=1`
 }

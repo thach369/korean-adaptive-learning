@@ -57,6 +57,28 @@ class ErrorNotebookServiceTest {
     }
 
     @Test
+    void shouldKeepExactLessonStepContextForReviewLink() {
+        Skill skill = skill(4L, "competency_listening");
+        when(skillRepository.findById(4L)).thenReturn(Optional.of(skill));
+        when(errorEntryRepository.findFirstByUserIdAndSkillIdAndErrorTypeAndStatusNotOrderByLastOccurredAtDesc(
+                10L, 4L, ErrorType.LISTENING_ERROR, ErrorStatus.RESOLVED
+        )).thenReturn(Optional.empty());
+        when(errorEntryRepository.save(any(ErrorEntry.class)))
+                .thenAnswer(invocation -> savedError(invocation.getArgument(0), 101L));
+
+        ErrorEntryResponse response = errorNotebookService.recordError(new CreateErrorEntryRequest(
+                10L, 4L, ErrorSourceType.LESSON, 8L,
+                "Sai", "Đúng", ErrorType.LISTENING_ERROR, "Xem lại bài nghe.", ErrorSeverity.MEDIUM,
+                8L, 501L, "[{\"skill\":\"listening\"}]", "[\"greeting\"]"
+        ));
+
+        assertThat(response.lessonId()).isEqualTo(8L);
+        assertThat(response.lessonStepId()).isEqualTo(501L);
+        assertThat(response.skillTags()).contains("listening");
+        assertThat(response.topicTags()).contains("greeting");
+    }
+
+    @Test
     void shouldIncrementRepeatedCountForSameUnresolvedError() {
         Skill skill = skill(4L, "particle_e_eseo");
         ErrorEntry existingError = error(100L, 10L, skill, ErrorType.UNKNOWN, 1, ErrorSeverity.MEDIUM);

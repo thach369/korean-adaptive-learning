@@ -18,7 +18,8 @@ test('recommendation types have learner-friendly labels', () => {
   assert.equal(recommendationLabel('LEARN_SKILL'), 'Củng cố nền tảng')
 })
 
-test('lesson error links back to the related lesson in review mode', () => {
+test('lesson error links back to the exact lesson step in review mode', () => {
   assert.equal(relatedLessonPath({ sourceType: 'LESSON', sourceId: 8 }), '/lessons/8?mode=review&step=1')
+  assert.equal(relatedLessonPath({ sourceType: 'LESSON', lessonId: 8, lessonStepId: 501 }), '/lessons/8?mode=review&stepId=501')
   assert.equal(relatedLessonPath({ sourceType: 'ROADMAP', sourceId: 8 }), null)
 })

@@ -120,6 +120,7 @@ public class ErrorNotebookService {
         errorEntry.setExplanationVi(trimToNull(request.explanationVi()));
         errorEntry.setSourceType(request.sourceType());
         errorEntry.setSourceId(request.sourceId());
+        applyLearningContext(errorEntry, request);
         errorEntry.setStatus(ErrorStatus.NEED_REVIEW);
         if (repeatedCount >= 3) {
             errorEntry.setSeverity(ErrorSeverity.HIGH);
@@ -144,6 +145,7 @@ public class ErrorNotebookService {
         errorEntry.setStatus(ErrorStatus.NEED_REVIEW);
         errorEntry.setRepeatedCount(1);
         errorEntry.setSuccessfulReviewCount(0);
+        applyLearningContext(errorEntry, request);
         LocalDateTime now = LocalDateTime.now();
         errorEntry.setFirstOccurredAt(now);
         errorEntry.setLastOccurredAt(now);
@@ -170,6 +172,10 @@ public class ErrorNotebookService {
                 skill == null ? null : skill.getNameVi(),
                 errorEntry.getSourceType(),
                 errorEntry.getSourceId(),
+                errorEntry.getLessonId(),
+                errorEntry.getLessonStepId(),
+                errorEntry.getSkillTags(),
+                errorEntry.getTopicTags(),
                 errorEntry.getOriginalText(),
                 errorEntry.getCorrectedText(),
                 errorEntry.getErrorType(),
@@ -195,5 +201,16 @@ public class ErrorNotebookService {
             return null;
         }
         return value.trim();
+    }
+
+    private void applyLearningContext(ErrorEntry errorEntry, CreateErrorEntryRequest request) {
+        errorEntry.setLessonId(request.lessonId());
+        errorEntry.setLessonStepId(request.lessonStepId());
+        errorEntry.setSkillTags(jsonArrayOrEmpty(request.skillTags()));
+        errorEntry.setTopicTags(jsonArrayOrEmpty(request.topicTags()));
+    }
+
+    private String jsonArrayOrEmpty(String value) {
+        return value == null || value.isBlank() ? "[]" : value.trim();
     }
 }

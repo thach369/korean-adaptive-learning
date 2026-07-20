@@ -240,6 +240,9 @@ class CourseLearningServiceTest {
         assertThat(requestCaptor.getValue().sourceType()).isEqualTo(ErrorSourceType.LESSON);
         assertThat(requestCaptor.getValue().sourceId()).isEqualTo(1L);
         assertThat(requestCaptor.getValue().skillId()).isEqualTo(70L);
+        assertThat(requestCaptor.getValue().lessonId()).isEqualTo(1L);
+        assertThat(requestCaptor.getValue().lessonStepId()).isEqualTo(501L);
+        assertThat(requestCaptor.getValue().skillTags()).contains("listening");
     }
 
     @Test

@@ -38,6 +38,18 @@ public class ErrorEntry {
     @Column(name = "source_id")
     private Long sourceId;
 
+    @Column(name = "lesson_id")
+    private Long lessonId;
+
+    @Column(name = "lesson_step_id")
+    private Long lessonStepId;
+
+    @Column(name = "skill_tags", nullable = false, columnDefinition = "TEXT")
+    private String skillTags;
+
+    @Column(name = "topic_tags", nullable = false, columnDefinition = "TEXT")
+    private String topicTags;
+
     @Column(name = "original_text", nullable = false, columnDefinition = "TEXT")
     private String originalText;
 
@@ -128,6 +140,12 @@ public class ErrorEntry {
         if (status == null) {
             status = ErrorStatus.NEED_REVIEW;
         }
+        if (skillTags == null || skillTags.isBlank()) {
+            skillTags = "[]";
+        }
+        if (topicTags == null || topicTags.isBlank()) {
+            topicTags = "[]";
+        }
     }
 
     @PreUpdate
@@ -145,6 +163,14 @@ public class ErrorEntry {
     public void setSourceType(ErrorSourceType sourceType) { this.sourceType = sourceType; }
     public Long getSourceId() { return sourceId; }
     public void setSourceId(Long sourceId) { this.sourceId = sourceId; }
+    public Long getLessonId() { return lessonId; }
+    public void setLessonId(Long lessonId) { this.lessonId = lessonId; }
+    public Long getLessonStepId() { return lessonStepId; }
+    public void setLessonStepId(Long lessonStepId) { this.lessonStepId = lessonStepId; }
+    public String getSkillTags() { return skillTags; }
+    public void setSkillTags(String skillTags) { this.skillTags = skillTags; }
+    public String getTopicTags() { return topicTags; }
+    public void setTopicTags(String topicTags) { this.topicTags = topicTags; }
     public String getOriginalText() { return originalText; }
     public void setOriginalText(String originalText) { this.originalText = originalText; }
     public String getCorrectedText() { return correctedText; }
